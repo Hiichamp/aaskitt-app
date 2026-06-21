@@ -18,12 +18,30 @@ export const api = {
     });
   },
 
+  savePushToken: async (anonymousId: string, pushToken: string) => {
+    return fetch(`${API_URL}/notifications/push-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonymousId, pushToken })
+    });
+  },
+
   getNearbyPosts: async (lat?: number, lng?: number) => {
     let url = `${API_URL}/posts/nearby`;
     if (lat && lng) {
       url += `?lat=${lat}&lng=${lng}`;
     }
     const res = await fetch(url);
+    return res.json();
+  },
+
+  getUserPosts: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/posts/user/${anonymousId}`);
+    return res.json();
+  },
+
+  getPost: async (postId: string) => {
+    const res = await fetch(`${API_URL}/posts/${postId}`);
     return res.json();
   },
 
@@ -59,6 +77,13 @@ export const api = {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ anonymousId })
+    });
+  },
+
+  reportPost: async (postId: string) => {
+    return fetch(`${API_URL}/posts/${postId}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
     });
   }
 };

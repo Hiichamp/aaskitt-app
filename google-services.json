@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "600387765525",
+    "project_id": "aaskitt-6ba85",
+    "storage_bucket": "aaskitt-6ba85.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:600387765525:android:dfe5ed7a74ded3a909551c",
+        "android_client_info": {
+          "package_name": "com.aaskitt.original"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD3Atv9NCNPJnWLBgB1H4wapH0KAHIohIk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:600387765525:android:1ae6696022e11e7009551c",
+        "android_client_info": {
+          "package_name": "com.himanshuttt.aaskittapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD3Atv9NCNPJnWLBgB1H4wapH0KAHIohIk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

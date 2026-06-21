@@ -4,12 +4,25 @@ import * as Location from 'expo-location';
 import { initSocket } from '../services/socket';
 import { Socket } from 'socket.io-client';
 import { api } from '../services/api';
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as Device from 'expo-device';
+import Constants from 'expo-constants';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
 
 type AuthContextType = {
   anonymousId: string | null;
   nickname: string | null;
   location: { latitude: number, longitude: number } | null;
   socket: Socket | null;
+  joinedAt: string | null;
   showNameModal: boolean;
   setShowNameModal: (v: boolean) => void;
   requireName: (callback: () => void) => void;
@@ -24,6 +37,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [nickname, setNickname] = useState<string | null>(null);
   const [location, setLocation] = useState<{ latitude: number, longitude: number } | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
+  const [joinedAt, setJoinedAt] = useState<string | null>(null);
   const [showNameModal, setShowNameModal] = useState(false);
   const [pendingCallback, setPendingCallback] = useState<(() => void) | null>(null);
   const [ready, setReady] = useState(false);
@@ -32,28 +46,89 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const setup = async () => {
       try {
         let storedId = await AsyncStorage.getItem('anonymousId');
+        let storedJoinDate = await AsyncStorage.getItem('joinedAt');
         if (!storedId) {
           storedId = 'anon_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+          storedJoinDate = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
           await AsyncStorage.setItem('anonymousId', storedId);
+          await AsyncStorage.setItem('joinedAt', storedJoinDate);
         }
         setAnonymousId(storedId);
+        setJoinedAt(storedJoinDate || 'Recently');
 
         const storedName = await AsyncStorage.getItem('nickname');
         if (storedName) {
           setNickname(storedName);
         }
 
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const loc = await Location.getCurrentPositionAsync({});
-          setLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
+        try {
+          const s = initSocket(storedId);
+          setSocket(s);
+        } catch (socketErr) {
+          console.warn('Socket init failed:', socketErr);
         }
 
-        const s = initSocket(storedId);
-        setSocket(s);
-        
-        api.ping(storedId).catch(() => {});
+        api.ping(storedId).catch(() => { });
+
+        // Safely setup push notifications
+        (async () => {
+          try {
+            if (Device.isDevice) {
+              if (Platform.OS === 'android') {
+                await Notifications.setNotificationChannelAsync('default', {
+                  name: 'default',
+                  importance: Notifications.AndroidImportance.MAX,
+                  vibrationPattern: [0, 250, 250, 250],
+                  lightColor: '#FF231F7C',
+                });
+              }
+              const { status: existingStatus } = await Notifications.getPermissionsAsync();
+              let finalStatus = existingStatus;
+              if (existingStatus !== 'granted') {
+                const { status } = await Notifications.requestPermissionsAsync();
+                finalStatus = status;
+              }
+              if (finalStatus === 'granted') {
+                const token = (await Notifications.getExpoPushTokenAsync({
+                  projectId: Constants.expoConfig?.extra?.eas?.projectId ?? '029bedf8-7352-43d4-adb0-7909fe592d51'
+                })).data;
+                if (token) {
+                  api.savePushToken(storedId, token).catch(() => { });
+                }
+              }
+            }
+          } catch (notifErr) {
+            console.warn('Push notification setup failed:', notifErr);
+          }
+        })();
+
+        // Set ready instantly so the app boots up
         setReady(true);
+
+        // Retrieve GPS location asynchronously in the background
+        (async () => {
+          try {
+            const { status } = await Location.requestForegroundPermissionsAsync();
+            const servicesEnabled = await Location.hasServicesEnabledAsync();
+
+            if (status === 'granted' && servicesEnabled) {
+              let loc = await Location.getLastKnownPositionAsync({});
+              if (!loc) {
+                loc = await Location.getCurrentPositionAsync({
+                  accuracy: Location.Accuracy.Balanced,
+                });
+              }
+              if (loc) {
+                setLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
+                return;
+              }
+            }
+            setLocation({ latitude: 28.6139, longitude: 77.2090 });
+          } catch (locErr: any) {
+            console.log('Location fallback:', locErr.message || locErr);
+            setLocation({ latitude: 28.6139, longitude: 77.2090 });
+          }
+        })();
       } catch (err) {
         console.error('Setup error:', err);
         setReady(true);
@@ -83,15 +158,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           pendingCallback();
           setPendingCallback(null);
         }
+      } else if (res.error) {
+        Platform.OS === 'web' ? alert(res.error) : require('react-native').Alert.alert('Error', res.error);
       }
     } catch (err) {
       console.error(err);
+      Platform.OS === 'web'
+        ? alert('Network error! Make sure backend is running.')
+        : require('react-native').Alert.alert('Network Error', 'Cannot connect to backend server. Make sure your PC backend is running and phone is on same Wi-Fi.');
     }
   };
 
   return (
     <AuthContext.Provider value={{
-      anonymousId, nickname, location, socket, showNameModal, setShowNameModal, requireName, saveNickname, ready
+      anonymousId, nickname, location, socket, joinedAt, showNameModal, setShowNameModal, requireName, saveNickname, ready
     }}>
       {children}
     </AuthContext.Provider>

@@ -4,6 +4,16 @@ import { timeAgo } from '../utils/time';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 
+// Safe avatar component that won't crash if SVG fails to load
+const SafeAvatar = ({ name, size = 18 }: { name: string; size?: number }) => {
+  const initials = (name || '?').charAt(0).toUpperCase();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' }}>
+      <Text style={{ color: '#fff', fontSize: size * 0.45, fontWeight: '800' }}>{initials}</Text>
+    </View>
+  );
+};
+
 export default function CommentThread({ postId, comments, loading, onNewComment }) {
   const { requireName, anonymousId, nickname } = useAuth();
   const [text, setText] = useState('');
@@ -50,7 +60,7 @@ export default function CommentThread({ postId, comments, loading, onNewComment 
         <View style={styles.commentHeader}>
           <View style={styles.commentUser}>
             <View style={styles.commentAvatar}>
-              <Text style={styles.avatarText}>{comment.nickname?.substring(0,1).toUpperCase()}</Text>
+              <SafeAvatar name={comment.nickname || 'A'} size={18} />
             </View>
             <Text style={styles.commentName}>{comment.nickname?.toUpperCase()}</Text>
             <Text style={styles.commentTime}>· {timeAgo(comment.createdAt).toUpperCase()}</Text>
@@ -94,9 +104,10 @@ export default function CommentThread({ postId, comments, loading, onNewComment 
         )}
         <View style={styles.inputRow}>
           <TextInput
-            style={styles.input}
+            // @ts-ignore
+            style={[styles.input, { outlineStyle: 'none' }]}
             placeholder="Add a comment..."
-            placeholderTextColor="#9ca3af"
+            placeholderTextColor="#94a3b8"
             value={text}
             onChangeText={setText}
             onFocus={() => { if(!nickname) requireName(() => {}) }}
@@ -115,27 +126,26 @@ export default function CommentThread({ postId, comments, loading, onNewComment 
 }
 
 const styles = StyleSheet.create({
-  sectionTitle: { fontSize: 11, fontWeight: '700', color: '#6b7280', letterSpacing: 1, marginBottom: 16 },
+  sectionTitle: { fontSize: 11, fontWeight: '800', color: '#64748b', letterSpacing: 1.2, marginBottom: 16 },
   threadContainer: { marginBottom: 16 },
-  commentNode: { marginBottom: 16, borderLeftWidth: 2, borderLeftColor: '#000', paddingLeft: 12 },
-  replyNode: { borderLeftColor: '#e5e7eb', marginLeft: 8, marginTop: 12, marginBottom: 0 },
-  commentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  commentNode: { marginBottom: 18, borderLeftWidth: 2, borderLeftColor: '#e2e8f0', paddingLeft: 12 },
+  replyNode: { borderLeftColor: '#cbd5e1', marginLeft: 8, marginTop: 12, marginBottom: 0 },
+  commentHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   commentUser: { flexDirection: 'row', alignItems: 'center' },
-  commentAvatar: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#111827', alignItems: 'center', justifyContent: 'center', marginRight: 6 },
-  avatarText: { color: '#fff', fontSize: 8, fontWeight: 'bold' },
-  commentName: { fontSize: 11, fontWeight: '800', color: '#111827', letterSpacing: 0.5 },
-  commentTime: { fontSize: 10, color: '#9ca3af', fontWeight: '600', marginLeft: 4 },
-  commentText: { fontSize: 14, color: '#374151', lineHeight: 20 },
-  replyBtn: { marginTop: 4 },
-  replyBtnText: { fontSize: 11, color: '#6b7280', fontWeight: '600' },
-  repliesContainer: { marginTop: 8 },
-  inputContainer: { backgroundColor: '#f9fafb', borderRadius: 12, padding: 8, borderWidth: 1, borderColor: '#f3f4f6' },
-  replyingBanner: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8, paddingBottom: 8, marginBottom: 8, borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
-  replyingText: { fontSize: 12, color: '#4b5563', fontWeight: '600' },
-  cancelReply: { fontSize: 12, color: '#ef4444', fontWeight: '600' },
+  commentAvatar: { width: 18, height: 18, borderRadius: 9, marginRight: 8, overflow: 'hidden' },
+  commentName: { fontSize: 12, fontWeight: '800', color: '#1e293b', letterSpacing: 0.5 },
+  commentTime: { fontSize: 10, color: '#94a3b8', fontWeight: '600', marginLeft: 6 },
+  commentText: { fontSize: 15, color: '#334155', lineHeight: 22 },
+  replyBtn: { marginTop: 6 },
+  replyBtnText: { fontSize: 12, color: '#64748b', fontWeight: '700' },
+  repliesContainer: { marginTop: 12 },
+  inputContainer: { backgroundColor: '#fff', borderRadius: 24, padding: 6, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#000', shadowOpacity: 0.02, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  replyingBanner: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  replyingText: { fontSize: 12, color: '#64748b', fontWeight: '700' },
+  cancelReply: { fontSize: 12, color: '#ef4444', fontWeight: '700' },
   inputRow: { flexDirection: 'row', alignItems: 'center' },
-  input: { flex: 1, height: 40, paddingHorizontal: 12, fontSize: 14, color: '#111827' },
-  sendBtn: { backgroundColor: '#000', paddingHorizontal: 16, height: 36, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  sendBtnDisabled: { backgroundColor: '#e5e7eb' },
-  sendText: { color: '#fff', fontSize: 12, fontWeight: '700' }
+  input: { flex: 1, height: 44, paddingHorizontal: 16, fontSize: 15, color: '#0f172a', fontWeight: '500' },
+  sendBtn: { backgroundColor: '#0f172a', paddingHorizontal: 20, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  sendBtnDisabled: { backgroundColor: '#cbd5e1' },
+  sendText: { color: '#fff', fontSize: 13, fontWeight: '800' }
 });

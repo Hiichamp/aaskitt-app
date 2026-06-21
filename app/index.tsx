@@ -1,20 +1,36 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MapPin, Plus } from 'lucide-react-native';
-import { SvgUri } from 'react-native-svg';
+import { MapPin, Plus, Bell } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
+import { API_URL } from '../constants/config';
 import ComposeBox from '../components/ComposeBox';
 import PostCard from '../components/PostCard';
 import NameModal from '../components/NameModal';
+import SkeletonLoader from '../components/SkeletonLoader';
+import BottomNavBar from '../components/BottomNavBar';
+
+// Safe avatar component that won't crash if SVG fails to load
+const SafeAvatar = ({ name, size = 22 }: { name: string; size?: number }) => {
+  const initials = (name || '?').charAt(0).toUpperCase();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' }}>
+      <Text style={{ color: '#fff', fontSize: size * 0.45, fontWeight: '800' }}>{initials}</Text>
+    </View>
+  );
+};
 
 export default function HomeFeed() {
-  const { ready, location, socket, nickname } = useAuth();
+  const router = useRouter();
+  const { ready, location, socket, nickname, anonymousId, setShowNameModal } = useAuth();
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const flatListRef = useRef(null);
+  const composeBoxRef = useRef<{ expand: () => void } | null>(null);
+  const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
 
   const fetchPosts = async () => {
     if (!ready) return;
@@ -37,7 +53,10 @@ export default function HomeFeed() {
     if (!socket) return;
     
     const handlePostAdded = (newPost) => {
-      setPosts((prev) => [newPost, ...prev]);
+      setPosts((prev) => {
+        if (prev.some(p => p._id === newPost._id)) return prev;
+        return [newPost, ...prev];
+      });
     };
     
     const handlePostDeleted = (deletedId) => {
@@ -60,13 +79,82 @@ export default function HomeFeed() {
 
   const scrollToTopAndCompose = () => {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+    setTimeout(() => {
+      composeBoxRef.current?.expand();
+    }, 100); // small delay to ensure it scrolls and then expands
   };
+
+  const viewedPosts = useRef(new Set());
+  const viewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 50,
+    minimumViewTime: 1000,
+  }).current;
+
+  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
+    viewableItems.forEach((viewable: any) => {
+      if (viewable.isViewable && viewable.item && viewable.item._id) {
+        const id = viewable.item._id;
+        if (!viewedPosts.current.has(id)) {
+          viewedPosts.current.add(id);
+          // Increment locally in the list safely without replacing array ref completely if possible
+          setPosts((prev: any) => 
+            prev.map((p: any) => p._id === id ? { ...p, views: (p.views || 0) + 1 } : p)
+          );
+          api.incrementView(id).catch(() => {});
+        }
+      }
+    });
+  }).current;
+
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchUnreadCount = async () => {
+    if (!anonymousId) return;
+    try {
+      const res = await fetch(`${API_URL}/notifications/${anonymousId}/unread-count`);
+      const data = await res.json();
+      setUnreadCount(data.count || 0);
+    } catch (err) {}
+  };
+
+  useEffect(() => {
+    fetchUnreadCount();
+  }, [anonymousId]);
+
+  // Listen to socket to update badge real-time
+  useEffect(() => {
+    if (!socket) return;
+    const handleNewNotif = () => fetchUnreadCount();
+    // Update badge when someone comments/replies
+    socket.on('commentAdded', handleNewNotif);
+    // Update badge when someone creates a new post (only for others, not self)
+    const handleNewPost = ({ senderNickname }: { senderNickname: string }) => {
+      // Avoid incrementing badge for own posts (nickname comparison is best-effort)
+      if (senderNickname !== nickname) {
+        fetchUnreadCount();
+      }
+    };
+    socket.on('newPostNotification', handleNewPost);
+    return () => {
+      socket.off('commentAdded', handleNewNotif);
+      socket.off('newPostNotification', handleNewPost);
+    };
+  }, [socket, nickname]);
 
   if (!ready || loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#000" />
-      </View>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <MapPin size={24} color="#000" />
+            <View style={styles.headerTitles}>
+              <Text style={styles.title} numberOfLines={1}>AASKITT</Text>
+              <Text style={styles.subtitle} numberOfLines={1}>Anonymous Hyperlocal</Text>
+            </View>
+          </View>
+        </View>
+        <SkeletonLoader />
+      </SafeAreaView>
     );
   }
 
@@ -76,20 +164,34 @@ export default function HomeFeed() {
         <View style={styles.headerLeft}>
           <MapPin size={24} color="#000" />
           <View style={styles.headerTitles}>
-            <Text style={styles.title}>AASKITT</Text>
-            <Text style={styles.subtitle}>Anonymous Hyperlocal Discussions</Text>
+            <Text style={styles.title} numberOfLines={1}>AASKITT</Text>
+            <Text style={styles.subtitle} numberOfLines={1}>Anonymous Hyperlocal</Text>
           </View>
         </View>
         <View style={styles.headerRight}>
+          <TouchableOpacity 
+            style={styles.notificationBtn} 
+            onPress={() => {
+              setUnreadCount(0);
+              router.push('/notifications');
+            }}
+          >
+            <Bell size={22} color="#0f172a" />
+            {unreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
           {nickname ? (
             <View style={styles.avatarPill}>
-              <SvgUri width="20" height="20" uri={`https://api.dicebear.com/7.x/initials/svg?seed=${nickname}&backgroundColor=000000&textColor=ffffff`} />
-              <Text style={styles.avatarPillText}>{nickname}</Text>
+              <SafeAvatar name={nickname} size={22} />
+              <Text style={styles.avatarPillText} numberOfLines={1} ellipsizeMode="tail">{nickname}</Text>
             </View>
           ) : (
             <View style={styles.avatarPill}>
               <View style={styles.anonAvatar} />
-              <Text style={styles.avatarPillText}>Anonymous</Text>
+              <Text style={styles.avatarPillText} numberOfLines={1}>Anonymous</Text>
             </View>
           )}
         </View>
@@ -101,7 +203,9 @@ export default function HomeFeed() {
         keyExtractor={item => item._id}
         contentContainerStyle={styles.listContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#000" />}
-        ListHeaderComponent={<ComposeBox onPostCreated={(p) => scrollToTopAndCompose()} />}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        ListHeaderComponent={<ComposeBox ref={composeBoxRef} onPostCreated={(p) => scrollToTopAndCompose()} />}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyEmoji}>👻</Text>
@@ -109,12 +213,22 @@ export default function HomeFeed() {
             <Text style={styles.emptySubtitle}>Be the first to say something nearby.</Text>
           </View>
         }
-        renderItem={({ item }) => <PostCard post={item} onDelete={(id) => setPosts(prev => prev.filter(p => p._id !== id))} />}
+        renderItem={({ item }) => (
+          <PostCard 
+            post={item} 
+            onDelete={(id) => setPosts((prev: any) => prev.filter((p: any) => p._id !== id))} 
+            expanded={expandedPostId === item._id}
+            onToggleExpand={() => setExpandedPostId(expandedPostId === item._id ? null : item._id)}
+          />
+        )}
       />
 
-      <TouchableOpacity style={styles.fab} onPress={scrollToTopAndCompose}>
-        <Plus size={24} color="#fff" />
-      </TouchableOpacity>
+      <BottomNavBar 
+        activeTab="home"
+        onHomePress={scrollToTopAndCompose} 
+        onComposePress={scrollToTopAndCompose} 
+        onProfilePress={() => router.push('/profile')} 
+      />
 
       <NameModal />
     </SafeAreaView>
@@ -122,21 +236,23 @@ export default function HomeFeed() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f3f4f6' },
+  container: { flex: 1, backgroundColor: '#f8fafc' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#e5e7eb' },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  headerTitles: { justifyContent: 'center' },
-  title: { fontSize: 20, fontWeight: '900', color: '#111827', letterSpacing: -0.5 },
-  subtitle: { fontSize: 10, color: '#6b7280', fontWeight: '600', letterSpacing: 0.5 },
-  headerRight: { justifyContent: 'center' },
-  avatarPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f3f4f6', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20, gap: 6 },
-  anonAvatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#9ca3af' },
-  avatarPillText: { fontSize: 12, fontWeight: '700', color: '#374151' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.02, shadowRadius: 8, elevation: 2 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flexShrink: 1 },
+  headerTitles: { justifyContent: 'center', flexShrink: 1 },
+  title: { fontSize: 22, fontWeight: '900', color: '#0f172a', letterSpacing: -0.5 },
+  subtitle: { fontSize: 10, color: '#64748b', fontWeight: '700', letterSpacing: 0.5 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 0 },
+  notificationBtn: { padding: 4, position: 'relative' },
+  badge: { position: 'absolute', top: -2, right: -2, backgroundColor: '#ef4444', minWidth: 16, height: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4, borderWidth: 1.5, borderColor: '#fff' },
+  badgeText: { color: '#fff', fontSize: 9, fontWeight: 'bold' },
+  avatarPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, gap: 8, borderWidth: 1, borderColor: '#e2e8f0', maxWidth: 120 },
+  anonAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#94a3b8' },
+  avatarPillText: { fontSize: 13, fontWeight: '800', color: '#0f172a', flexShrink: 1 },
   listContent: { padding: 16, paddingBottom: 100 },
-  emptyState: { alignItems: 'center', marginTop: 60 },
-  emptyEmoji: { fontSize: 48, marginBottom: 16 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: '#111827', marginBottom: 8 },
-  emptySubtitle: { fontSize: 14, color: '#6b7280' },
-  fab: { position: 'absolute', bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6 }
+  emptyState: { alignItems: 'center', marginTop: 80 },
+  emptyEmoji: { fontSize: 56, marginBottom: 20 },
+  emptyTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
+  emptySubtitle: { fontSize: 15, color: '#64748b', fontWeight: '500' }
 });
