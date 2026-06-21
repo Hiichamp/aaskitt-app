@@ -26,11 +26,11 @@ export const api = {
     });
   },
 
-  getNearbyPosts: async (lat?: number, lng?: number) => {
-    let url = `${API_URL}/posts/nearby`;
-    if (lat && lng) {
-      url += `?lat=${lat}&lng=${lng}`;
-    }
+  getNearbyPosts: async (lat?: number, lng?: number, category?: string) => {
+    let url = `${API_URL}/posts/nearby?`;
+    if (lat && lng) url += `lat=${lat}&lng=${lng}&`;
+    if (category && category !== 'all') url += `category=${category}&`;
+    
     const res = await fetch(url);
     return res.json();
   },

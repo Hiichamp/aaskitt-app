@@ -28,14 +28,23 @@ export default function HomeFeed() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const flatListRef = useRef(null);
+  const [activeCategory, setActiveCategory] = useState('all');
+  const flatListRef = useRef<FlatList>(null);
   const composeBoxRef = useRef<{ expand: () => void } | null>(null);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
 
+  const tabs = [
+    { id: 'all', label: 'All' },
+    { id: 'rooms', label: 'Rooms' },
+    { id: 'buy_sell', label: 'Buy & Sell' },
+    { id: 'jobs', label: 'Part-time Jobs' },
+  ];
+
   const fetchPosts = async () => {
     if (!ready) return;
+    setLoading(true);
     try {
-      const data = await api.getNearbyPosts(location?.latitude, location?.longitude);
+      const data = await api.getNearbyPosts(location?.latitude, location?.longitude, activeCategory);
       setPosts(data);
     } catch (err) {
       console.error('Fetch posts error', err);
@@ -47,7 +56,7 @@ export default function HomeFeed() {
 
   useEffect(() => {
     fetchPosts();
-  }, [ready, location]);
+  }, [ready, location, activeCategory]);
 
   useEffect(() => {
     if (!socket) return;
@@ -141,7 +150,7 @@ export default function HomeFeed() {
     };
   }, [socket, nickname]);
 
-  if (!ready || loading) {
+  if (!ready) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
@@ -197,31 +206,59 @@ export default function HomeFeed() {
         </View>
       </View>
 
-      <FlatList
-        ref={flatListRef}
-        data={posts}
-        keyExtractor={item => item._id}
-        contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#000" />}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={viewabilityConfig}
-        ListHeaderComponent={<ComposeBox ref={composeBoxRef} onPostCreated={(p) => scrollToTopAndCompose()} />}
-        ListEmptyComponent={
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyEmoji}>👻</Text>
-            <Text style={styles.emptyTitle}>The silence is loud here...</Text>
-            <Text style={styles.emptySubtitle}>Be the first to say something nearby.</Text>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <PostCard 
-            post={item} 
-            onDelete={(id) => setPosts((prev: any) => prev.filter((p: any) => p._id !== id))} 
-            expanded={expandedPostId === item._id}
-            onToggleExpand={() => setExpandedPostId(expandedPostId === item._id ? null : item._id)}
-          />
-        )}
-      />
+      <View style={styles.tabsContainer}>
+        <FlatList 
+          horizontal 
+          showsHorizontalScrollIndicator={false} 
+          contentContainerStyle={styles.tabsScroll}
+          data={tabs}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => (
+            <TouchableOpacity 
+              style={[styles.tab, activeCategory === item.id && styles.activeTab]}
+              onPress={() => setActiveCategory(item.id)}
+            >
+              <Text style={[styles.tabText, activeCategory === item.id && styles.activeTabText]}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          )}
+        />
+      </View>
+
+      {loading ? (
+        <SkeletonLoader />
+      ) : (
+        <FlatList
+          ref={flatListRef}
+          data={posts}
+          keyExtractor={item => item._id}
+          contentContainerStyle={styles.listContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#000" />}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          ListHeaderComponent={activeCategory === 'all' ? <ComposeBox ref={composeBoxRef} onPostCreated={(p) => scrollToTopAndCompose()} /> : null}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyEmoji}>👻</Text>
+              <Text style={styles.emptyTitle}>
+                {activeCategory === 'all' ? "The silence is loud here..." : `No ${tabs.find(t => t.id === activeCategory)?.label} found.`}
+              </Text>
+              <Text style={styles.emptySubtitle}>
+                {activeCategory === 'all' ? "Be the first to say something nearby." : "Try posting about it yourself!"}
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <PostCard 
+              post={item} 
+              onDelete={(id) => setPosts((prev: any) => prev.filter((p: any) => p._id !== id))} 
+              expanded={expandedPostId === item._id}
+              onToggleExpand={() => setExpandedPostId(expandedPostId === item._id ? null : item._id)}
+            />
+          )}
+        />
+      )}
 
       <BottomNavBar 
         activeTab="home"
@@ -254,5 +291,11 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', marginTop: 80 },
   emptyEmoji: { fontSize: 56, marginBottom: 20 },
   emptyTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
-  emptySubtitle: { fontSize: 15, color: '#64748b', fontWeight: '500' }
+  emptySubtitle: { fontSize: 15, color: '#64748b', fontWeight: '500' },
+  tabsContainer: { backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  tabsScroll: { paddingHorizontal: 16, gap: 8, paddingVertical: 12 },
+  tab: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#f1f5f9', marginRight: 8 },
+  activeTab: { backgroundColor: '#0f172a' },
+  tabText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
+  activeTabText: { color: '#ffffff' }
 });

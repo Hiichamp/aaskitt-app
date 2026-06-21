@@ -3,6 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { AuthProvider } from '../contexts/AuthContext';
 import { View, Text, LogBox } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import UpdateModal from '../components/UpdateModal';
 
 // Suppress non-critical warnings that can interfere with production
 LogBox.ignoreLogs([
@@ -95,6 +96,7 @@ export default function RootLayout() {
           <Stack.Screen name="index" />
         </Stack>
         <NotificationHandler />
+        <UpdateModal />
       </AuthProvider>
     </ErrorBoundary>
   );
