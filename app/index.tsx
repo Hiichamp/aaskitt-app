@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   avatarPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, gap: 8, borderWidth: 1, borderColor: '#e2e8f0', maxWidth: 120 },
   anonAvatar: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#94a3b8' },
   avatarPillText: { fontSize: 13, fontWeight: '800', color: '#0f172a', flexShrink: 1 },
-  listContent: { padding: 16, paddingBottom: 100 },
+  listContent: { padding: 16, paddingBottom: 130 },
   emptyState: { alignItems: 'center', marginTop: 80 },
   emptyEmoji: { fontSize: 56, marginBottom: 20 },
   emptyTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
