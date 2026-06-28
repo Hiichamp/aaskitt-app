@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MapPin, Plus, Bell } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
@@ -29,22 +29,36 @@ export default function HomeFeed() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeCategory, setActiveCategory] = useState('all');
+  const [activeSubCategory, setActiveSubCategory] = useState<string | null>(null);
   const flatListRef = useRef<FlatList>(null);
   const composeBoxRef = useRef<{ expand: () => void } | null>(null);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
 
   const tabs = [
     { id: 'all', label: 'All' },
-    { id: 'rooms', label: 'Rooms' },
-    { id: 'buy_sell', label: 'Buy & Sell' },
-    { id: 'jobs', label: 'Part-time Jobs' },
+    { id: 'rooms', label: '🏠 Rooms' },
+  ];
+
+  const ROOM_FILTERS = [
+    { id: null,         label: 'All Rooms',       emoji: '🏘' },
+    { id: 'male',       label: 'Male Vacancy',     emoji: '👨' },
+    { id: 'female',     label: 'Female Vacancy',   emoji: '👩' },
+    { id: 'family',     label: 'Family Room',      emoji: '👨‍👩‍👧' },
+    { id: '1bhk',       label: '1 BHK',            emoji: '🛏' },
+    { id: '2bhk',       label: '2 BHK',            emoji: '🛏🛏' },
+    { id: 'penthouse',  label: 'Penthouse',         emoji: '🏙' },
   ];
 
   const fetchPosts = async () => {
     if (!ready) return;
     setLoading(true);
     try {
-      const data = await api.getNearbyPosts(location?.latitude, location?.longitude, activeCategory);
+      const data = await api.getNearbyPosts(
+        location?.latitude,
+        location?.longitude,
+        activeCategory,
+        activeCategory === 'rooms' ? activeSubCategory ?? undefined : undefined
+      );
       setPosts(data);
     } catch (err) {
       console.error('Fetch posts error', err);
@@ -56,7 +70,7 @@ export default function HomeFeed() {
 
   useEffect(() => {
     fetchPosts();
-  }, [ready, location, activeCategory]);
+  }, [ready, location, activeCategory, activeSubCategory]);
 
   useEffect(() => {
     if (!socket) return;
@@ -206,17 +220,21 @@ export default function HomeFeed() {
         </View>
       </View>
 
+      {/* Main Tabs */}
       <View style={styles.tabsContainer}>
-        <FlatList 
-          horizontal 
-          showsHorizontalScrollIndicator={false} 
+        <FlatList
+          horizontal
+          showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabsScroll}
           data={tabs}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (
-            <TouchableOpacity 
+            <TouchableOpacity
               style={[styles.tab, activeCategory === item.id && styles.activeTab]}
-              onPress={() => setActiveCategory(item.id)}
+              onPress={() => {
+                setActiveCategory(item.id);
+                setActiveSubCategory(null);
+              }}
             >
               <Text style={[styles.tabText, activeCategory === item.id && styles.activeTabText]}>
                 {item.label}
@@ -225,6 +243,28 @@ export default function HomeFeed() {
           )}
         />
       </View>
+
+      {/* Sub-filters: only visible when Rooms tab is active */}
+      {activeCategory === 'rooms' && (
+        <View style={styles.subFilterContainer}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subFilterScroll}>
+            {ROOM_FILTERS.map((f) => {
+              const isActive = activeSubCategory === f.id;
+              return (
+                <TouchableOpacity
+                  key={String(f.id)}
+                  activeOpacity={0.75}
+                  style={[styles.subFilterChip, isActive && styles.subFilterChipActive]}
+                  onPress={() => setActiveSubCategory(f.id)}
+                >
+                  <Text style={styles.subFilterEmoji}>{f.emoji}</Text>
+                  <Text style={[styles.subFilterText, isActive && styles.subFilterTextActive]}>{f.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {loading ? (
         <SkeletonLoader />
@@ -237,15 +277,15 @@ export default function HomeFeed() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#000" />}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
-          ListHeaderComponent={activeCategory === 'all' ? <ComposeBox ref={composeBoxRef} onPostCreated={(p) => scrollToTopAndCompose()} /> : null}
+          ListHeaderComponent={<ComposeBox ref={composeBoxRef} onPostCreated={(p) => flatListRef.current?.scrollToOffset({ offset: 0, animated: true })} />}
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Text style={styles.emptyEmoji}>👻</Text>
               <Text style={styles.emptyTitle}>
-                {activeCategory === 'all' ? "The silence is loud here..." : `No ${tabs.find(t => t.id === activeCategory)?.label} found.`}
+                {activeCategory === 'rooms' ? 'No Room posts yet.' : 'The silence is loud here...'}
               </Text>
               <Text style={styles.emptySubtitle}>
-                {activeCategory === 'all' ? "Be the first to say something nearby." : "Try posting about it yourself!"}
+                {activeCategory === 'rooms' ? 'Be the first to post about a room!' : 'Be the first to say something nearby.'}
               </Text>
             </View>
           }
@@ -293,9 +333,23 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginBottom: 8 },
   emptySubtitle: { fontSize: 15, color: '#64748b', fontWeight: '500' },
   tabsContainer: { backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
-  tabsScroll: { paddingHorizontal: 16, gap: 8, paddingVertical: 12 },
-  tab: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#f1f5f9', marginRight: 8 },
+  tabsScroll: { paddingHorizontal: 16, gap: 8, paddingVertical: 10 },
+  tab: { paddingVertical: 7, paddingHorizontal: 16, borderRadius: 20, backgroundColor: '#f1f5f9' },
   activeTab: { backgroundColor: '#0f172a' },
-  tabText: { fontSize: 14, fontWeight: '700', color: '#64748b' },
-  activeTabText: { color: '#ffffff' }
+  tabText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
+  activeTabText: { color: '#ffffff' },
+
+  // Sub-filters
+  subFilterContainer: { backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', paddingBottom: 10 },
+  subFilterScroll: { paddingHorizontal: 14, gap: 8, paddingTop: 2 },
+  subFilterChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingVertical: 6, paddingHorizontal: 12,
+    borderRadius: 20, backgroundColor: '#f8fafc',
+    borderWidth: 1.5, borderColor: '#e2e8f0',
+  },
+  subFilterChipActive: { backgroundColor: '#0f172a', borderColor: '#0f172a' },
+  subFilterEmoji: { fontSize: 13 },
+  subFilterText: { fontSize: 12, fontWeight: '700', color: '#64748b' },
+  subFilterTextActive: { color: '#fff' },
 });

@@ -5,7 +5,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert, LayoutAnimation, Platf
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
-import { MessageCircle, Eye, Trash2, Flag } from 'lucide-react-native';
+import { MessageCircle, Eye, Trash2, Flag, MapPin } from 'lucide-react-native';
 
 // Safe avatar component that won't crash if SVG fails to load
 const SafeAvatar = ({ name, size = 36 }: { name: string; size?: number }) => {
@@ -142,31 +142,37 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   return (
     <View style={styles.card}>
       <View style={styles.header}>
+        {/* Left: Avatar + Info */}
         <View style={styles.userInfo}>
-          <View style={styles.avatarContainer}>
-            <SafeAvatar name={post.nickname || 'A'} size={36} />
-          </View>
-          <View>
-            <Text style={styles.nickname}>{post.nickname || 'Anonymous'}</Text>
-            <Text style={styles.meta}>
-              {timeAgo(post.createdAt).toUpperCase()} · {calculateDistance(post.location.coordinates, location)}
-            </Text>
+          <SafeAvatar name={post.nickname || 'A'} size={32} />
+          <View style={styles.userText}>
+            <Text style={styles.nickname} numberOfLines={1}>{post.nickname || 'Anonymous'}</Text>
+            <View style={styles.metaRow}>
+              <Text style={styles.meta}>{timeAgo(post.createdAt)}</Text>
+              <Text style={styles.metaDot}>·</Text>
+              <Text style={styles.meta}>{calculateDistance(post.location.coordinates, location)}</Text>
+              {post.locationName ? (
+                <View style={styles.locationBadge}>
+                  <MapPin size={9} color="#475569" />
+                  <Text style={styles.locationBadgeText}>{post.locationName}</Text>
+                </View>
+              ) : null}
+            </View>
           </View>
         </View>
+
+        {/* Right: action button */}
         {isOwnPost ? (
           <TouchableOpacity onPress={handleDelete} style={styles.actionBtn}>
-            <Trash2 size={18} color="#ef4444" />
+            <Trash2 size={15} color="#ef4444" />
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity 
-            onPress={handleReport} 
-            style={[styles.actionBtn, styles.reportBtn, isReported && styles.reportedBtn]}
+          <TouchableOpacity
+            onPress={handleReport}
+            style={[styles.actionBtn, isReported && styles.reportedBtn]}
             disabled={isReported}
           >
-            <Flag size={14} color={isReported ? "#ef4444" : "#9ca3af"} fill={isReported ? "#ef4444" : "none"} />
-            <Text style={[styles.reportText, isReported && styles.reportedText]}>
-              {isReported ? 'Reported' : 'Report'}
-            </Text>
+            <Flag size={13} color={isReported ? '#ef4444' : '#cbd5e1'} fill={isReported ? '#ef4444' : 'none'} />
           </TouchableOpacity>
         )}
       </View>
@@ -177,11 +183,11 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
 
       <View style={styles.footer}>
         <TouchableOpacity style={styles.stat} onPress={handleExpand}>
-          <MessageCircle size={18} color="#6b7280" />
+          <MessageCircle size={15} color="#94a3b8" />
           <Text style={styles.statText}>{localCommentsCount}</Text>
         </TouchableOpacity>
         <View style={styles.stat}>
-          <Eye size={18} color="#6b7280" />
+          <Eye size={15} color="#94a3b8" />
           <Text style={styles.statText}>{post.views || 0}</Text>
         </View>
       </View>
@@ -208,20 +214,23 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 24, padding: 20, marginBottom: 16, shadowColor: '#000', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.04, shadowRadius: 16, elevation: 3, borderWidth: 1, borderColor: '#f8fafc' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  userInfo: { flexDirection: 'row', alignItems: 'center' },
-  avatarContainer: { width: 36, height: 36, borderRadius: 18, overflow: 'hidden', marginRight: 12, backgroundColor: '#transparent' },
-  nickname: { fontSize: 16, fontWeight: '800', color: '#0f172a', letterSpacing: 0.2 },
-  meta: { fontSize: 11, color: '#64748b', fontWeight: '600', letterSpacing: 0.5, marginTop: 2 },
-  actionBtn: { padding: 8, backgroundColor: '#f8fafc', borderRadius: 20 },
-  content: { fontSize: 17, color: '#334155', lineHeight: 26, marginBottom: 20, fontWeight: '400' },
-  footer: { flexDirection: 'row', gap: 24, borderTopWidth: 1, borderTopColor: '#f1f5f9', paddingTop: 16 },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#f8fafc', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
-  statText: { fontSize: 13, color: '#475569', fontWeight: '700' },
-  commentsSection: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
-  reportBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6 },
+  card: { backgroundColor: '#fff', borderRadius: 20, padding: 16, marginBottom: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.04, shadowRadius: 12, elevation: 2, borderWidth: 1, borderColor: '#f1f5f9' },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
+  userInfo: { flexDirection: 'row', alignItems: 'flex-start', flex: 1, gap: 10 },
+  userText: { flex: 1 },
+  nickname: { fontSize: 14, fontWeight: '800', color: '#0f172a', letterSpacing: 0.1 },
+  meta: { fontSize: 10, color: '#94a3b8', fontWeight: '600', letterSpacing: 0.2 },
+  metaDot: { fontSize: 10, color: '#cbd5e1', fontWeight: '600' },
+  actionBtn: { padding: 6, backgroundColor: '#f8fafc', borderRadius: 14, marginLeft: 6 },
   reportedBtn: { backgroundColor: '#fee2e2' },
-  reportText: { fontSize: 12, fontWeight: '700', color: '#9ca3af' },
-  reportedText: { color: '#ef4444' }
+  content: { fontSize: 15, color: '#334155', lineHeight: 23, marginBottom: 14, fontWeight: '400' },
+  footer: { flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: '#f8fafc', paddingTop: 12 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f8fafc', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  statText: { fontSize: 12, color: '#64748b', fontWeight: '700' },
+  commentsSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
+  reportText: { fontSize: 11, fontWeight: '700', color: '#9ca3af' },
+  reportedText: { color: '#ef4444' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, flexWrap: 'wrap' },
+  locationBadge: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  locationBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' }
 });

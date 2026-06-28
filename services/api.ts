@@ -26,10 +26,11 @@ export const api = {
     });
   },
 
-  getNearbyPosts: async (lat?: number, lng?: number, category?: string) => {
+  getNearbyPosts: async (lat?: number, lng?: number, category?: string, subCategory?: string) => {
     let url = `${API_URL}/posts/nearby?`;
     if (lat && lng) url += `lat=${lat}&lng=${lng}&`;
     if (category && category !== 'all') url += `category=${category}&`;
+    if (subCategory) url += `subCategory=${subCategory}&`;
     
     const res = await fetch(url);
     return res.json();
@@ -45,7 +46,7 @@ export const api = {
     return res.json();
   },
 
-  createPost: async (data: { anonymousId: string, nickname: string, content: string, latitude: number, longitude: number }) => {
+  createPost: async (data: { anonymousId: string, nickname: string, content: string, latitude: number, longitude: number, locationName?: string }) => {
     const res = await fetch(`${API_URL}/posts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
