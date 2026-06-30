@@ -15,7 +15,7 @@ export default function UpdateModal() {
     try {
       const res = await fetch(`${API_URL}/config`);
       const data = await res.json();
-      
+
       const minVersion = data.minRequiredVersion || '1.0.0';
       if (data.playStoreUrl && data.playStoreUrl !== '') {
         setPlayStoreUrl(data.playStoreUrl);
@@ -60,7 +60,7 @@ export default function UpdateModal() {
           <Text style={styles.subtitle}>
             A new, improved version of Aaskitt is available. Please update to continue using the app.
           </Text>
-          
+
           <TouchableOpacity style={styles.updateBtn} onPress={handleUpdate}>
             <Text style={styles.updateBtnText}>Update Now</Text>
           </TouchableOpacity>
