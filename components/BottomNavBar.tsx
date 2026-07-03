@@ -1,32 +1,50 @@
 import React from 'react';
-import { View, TouchableOpacity, StyleSheet, Text, Platform } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, Plus, User } from 'lucide-react-native';
+import { Home, MessageSquare, User } from 'lucide-react-native';
 
 type BottomNavBarProps = {
-  activeTab?: 'home' | 'profile' | 'none';
+  activeTab?: 'home' | 'chats' | 'profile' | 'none';
   onHomePress: () => void;
   onComposePress: () => void;
   onProfilePress: () => void;
+  onChatsPress: () => void;
+  chatRequestCount?: number;
 };
 
-export default function BottomNavBar({ activeTab = 'home', onHomePress, onComposePress, onProfilePress }: BottomNavBarProps) {
+export default function BottomNavBar({
+  activeTab = 'home',
+  onHomePress,
+  onChatsPress,
+  onProfilePress,
+  chatRequestCount = 0,
+}: BottomNavBarProps) {
   const insets = useSafeAreaInsets();
-  // On Android with gesture nav, insets.bottom can be 0; add a minimum breathing room
   const bottomSpacing = Math.max(insets.bottom, 12);
 
   return (
     <View style={[styles.container, { bottom: bottomSpacing + 8 }]}>
       <View style={styles.navBar}>
+        {/* Feed */}
         <TouchableOpacity style={styles.navItem} onPress={onHomePress}>
           <Home size={22} color={activeTab === 'home' ? '#0f172a' : '#94a3b8'} />
           <Text style={[styles.navText, activeTab === 'home' && styles.navTextActive]}>Feed</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.composeBtn} onPress={onComposePress}>
-          <Plus size={26} color="#fff" />
+        {/* Messages */}
+        <TouchableOpacity style={styles.navItem} onPress={onChatsPress}>
+          <View style={styles.iconWrap}>
+            <MessageSquare size={22} color={activeTab === 'chats' ? '#0f172a' : '#94a3b8'} />
+            {chatRequestCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{chatRequestCount > 9 ? '9+' : chatRequestCount}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={[styles.navText, activeTab === 'chats' && styles.navTextActive]}>Messages</Text>
         </TouchableOpacity>
 
+        {/* Profile */}
         <TouchableOpacity style={styles.navItem} onPress={onProfilePress}>
           <User size={22} color={activeTab === 'profile' ? '#0f172a' : '#94a3b8'} />
           <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>Profile</Text>
@@ -47,7 +65,7 @@ const styles = StyleSheet.create({
   navBar: {
     flexDirection: 'row',
     backgroundColor: '#fff',
-    width: '82%',
+    width: '88%',
     height: 68,
     borderRadius: 34,
     justifyContent: 'space-around',
@@ -66,26 +84,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  navText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#94a3b8',
+  iconWrap: { position: 'relative' },
+  badge: {
+    position: 'absolute', top: -4, right: -8,
+    backgroundColor: '#ef4444', minWidth: 16, height: 16,
+    borderRadius: 8, justifyContent: 'center', alignItems: 'center',
+    paddingHorizontal: 3, borderWidth: 1.5, borderColor: '#fff',
   },
-  navTextActive: {
-    color: '#0f172a',
-  },
-  composeBtn: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: '#0f172a',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: -20,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    elevation: 8,
-  },
+  badgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  navText: { fontSize: 10, fontWeight: '700', color: '#94a3b8' },
+  navTextActive: { color: '#0f172a' },
 });

@@ -86,5 +86,86 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     });
-  }
+  },
+
+  // ─── Chat ────────────────────────────────────────────────────────────────
+  sendChatRequest: async (data: {
+    fromAnonymousId: string; fromNickname: string;
+    toAnonymousId: string; toNickname: string;
+    postId: string; firstMessage: string;
+  }) => {
+    const res = await fetch(`${API_URL}/chats/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.json();
+  },
+
+  getUnreadCount: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/chats/unread/${anonymousId}`);
+    return res.json();
+  },
+
+  getChatRequests: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/chats/requests/${anonymousId}`);
+    return res.json();
+  },
+
+  acceptChatRequest: async (requestId: string) => {
+    const res = await fetch(`${API_URL}/chats/request/${requestId}/accept`, { method: 'PUT' });
+    return res.json();
+  },
+
+  declineChatRequest: async (requestId: string) => {
+    const res = await fetch(`${API_URL}/chats/request/${requestId}/decline`, { method: 'PUT' });
+    return res.json();
+  },
+
+  getMyChats: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/chats/${anonymousId}`);
+    return res.json();
+  },
+
+  getChatMessages: async (chatId: string, anonymousId: string) => {
+    const res = await fetch(`${API_URL}/chats/${chatId}/messages?anonymousId=${anonymousId}`);
+    return res.json();
+  },
+
+  deleteChat: async (chatId: string, anonymousId: string) => {
+    const res = await fetch(`${API_URL}/chats/${chatId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonymousId })
+    });
+    return res.json();
+  },
+
+  deleteMessage: async (chatId: string, messageId: string, anonymousId: string, imageUrl?: string) => {
+    const res = await fetch(`${API_URL}/chats/${chatId}/messages/${messageId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonymousId, imageUrl })
+    });
+    return res.json();
+  },
+
+  sendMessage: async (chatId: string, data: { fromAnonymousId: string; text: string; images?: string[] }) => {
+    const res = await fetch(`${API_URL}/chats/${chatId}/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.json();
+  },
+
+  getUnreadCount: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/chats/unread/${anonymousId}`);
+    return res.json();
+  },
+
+  getNotificationsUnreadCount: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/notifications/${anonymousId}/unread-count`);
+    return res.json();
+  },
 };

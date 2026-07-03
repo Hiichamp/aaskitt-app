@@ -56,6 +56,48 @@ const TYPE_CONFIG = {
       </>
     ),
   },
+  chat_request: {
+    icon: MessageCircle,
+    iconColor: '#8b5cf6',
+    bgColor: '#f3e8ff',
+    pillLabel: 'CHAT REQUEST',
+    pillBg: '#e9d5ff',
+    pillText: '#7e22ce',
+    getMessage: (nick: string) => (
+      <>
+        <Text style={styles.boldText}>{nick}</Text>
+        <Text> wants to chat with you</Text>
+      </>
+    ),
+  },
+  chat_accepted: {
+    icon: MessageCircle,
+    iconColor: '#10b981',
+    bgColor: '#f0fdf4',
+    pillLabel: 'REQUEST ACCEPTED',
+    pillBg: '#dcfce7',
+    pillText: '#16a34a',
+    getMessage: (nick: string) => (
+      <>
+        <Text style={styles.boldText}>{nick}</Text>
+        <Text> accepted your chat request</Text>
+      </>
+    ),
+  },
+  new_message: {
+    icon: MessageSquare,
+    iconColor: '#3b82f6',
+    bgColor: '#eff6ff',
+    pillLabel: 'NEW MESSAGE',
+    pillBg: '#dbeafe',
+    pillText: '#2563eb',
+    getMessage: (nick: string, text?: string) => (
+      <>
+        <Text style={styles.boldText}>{nick}</Text>
+        <Text>: {text || 'sent a message'}</Text>
+      </>
+    ),
+  },
 };
 
 // ─── Avatar circle with initials ───────────────────────────────────────────
@@ -71,6 +113,7 @@ const InitialAvatar = ({ name, color }: { name: string; color: string }) => {
 // ─── Single notification card ───────────────────────────────────────────────
 const NotifCard = ({ item, onPress }: { item: any; onPress: () => void }) => {
   const cfg = TYPE_CONFIG[item.type as keyof typeof TYPE_CONFIG] ?? TYPE_CONFIG.comment;
+  if (!cfg) return null; // safety guard for unknown types
   const Icon = cfg.icon;
   const isUnread = !item.isRead;
 
@@ -91,7 +134,7 @@ const NotifCard = ({ item, onPress }: { item: any; onPress: () => void }) => {
         <View style={styles.topRow}>
           <InitialAvatar name={item.senderNickname} color={cfg.iconColor} />
           <Text style={styles.messageText} numberOfLines={2}>
-            {cfg.getMessage(item.senderNickname)}
+            {cfg.getMessage(item.senderNickname, item.text)}
           </Text>
           {isUnread && <View style={[styles.unreadDot, { backgroundColor: cfg.iconColor }]} />}
         </View>
@@ -201,7 +244,15 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => (
             <NotifCard
               item={item}
-              onPress={() => router.push(`/post/${item.postId}`)}
+              onPress={() => {
+                if (item.type === 'chat_request') {
+                  router.push('/chats');
+                } else if (item.type === 'chat_accepted' || item.type === 'new_message') {
+                  router.push(`/chat/${item.chatId}`);
+                } else {
+                  router.push(`/post/${item.postId}`);
+                }
+              }}
             />
           )}
         />

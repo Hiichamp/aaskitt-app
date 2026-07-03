@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { MessageCircle } from 'lucide-react-native';
 import { timeAgo } from '../utils/time';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
@@ -14,7 +15,7 @@ const SafeAvatar = ({ name, size = 18 }: { name: string; size?: number }) => {
   );
 };
 
-export default function CommentThread({ postId, comments, loading, onNewComment }) {
+export default function CommentThread({ postId, comments, loading, onNewComment, onMessageUser }) {
   const { requireName, anonymousId, nickname } = useAuth();
   const [text, setText] = useState('');
   const [replyingTo, setReplyingTo] = useState(null);
@@ -68,9 +69,20 @@ export default function CommentThread({ postId, comments, loading, onNewComment 
         </View>
         <Text style={styles.commentText}>{comment.text}</Text>
         
-        <TouchableOpacity style={styles.replyBtn} onPress={() => setReplyingTo(comment)}>
-          <Text style={styles.replyBtnText}>Reply</Text>
-        </TouchableOpacity>
+        <View style={styles.actionRow}>
+          <TouchableOpacity style={styles.replyBtn} onPress={() => setReplyingTo(comment)}>
+            <Text style={styles.replyBtnText}>Reply</Text>
+          </TouchableOpacity>
+          {comment.anonymousId !== anonymousId && onMessageUser && (
+            <TouchableOpacity 
+              style={[styles.replyBtn, { marginLeft: 16, flexDirection: 'row', alignItems: 'center', gap: 4 }]} 
+              onPress={() => onMessageUser({ anonymousId: comment.anonymousId, nickname: comment.nickname || 'Anonymous' })}
+            >
+              <MessageCircle size={12} color="#64748b" />
+              <Text style={styles.replyBtnText}>Message</Text>
+            </TouchableOpacity>
+          )}
+        </View>
 
         {comment.replies.length > 0 && (
           <View style={styles.repliesContainer}>
@@ -138,6 +150,7 @@ const styles = StyleSheet.create({
   commentText: { fontSize: 15, color: '#334155', lineHeight: 22 },
   replyBtn: { marginTop: 6 },
   replyBtnText: { fontSize: 12, color: '#64748b', fontWeight: '700' },
+  actionRow: { flexDirection: 'row', alignItems: 'center' },
   repliesContainer: { marginTop: 12 },
   inputContainer: { backgroundColor: '#fff', borderRadius: 24, padding: 6, borderWidth: 1, borderColor: '#e2e8f0', shadowColor: '#000', shadowOpacity: 0.02, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
   replyingBanner: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },

@@ -1,8 +1,8 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, TouchableOpacity, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MapPin, Plus, Bell } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 import { API_URL } from '../constants/config';
@@ -30,6 +30,8 @@ export default function HomeFeed() {
   const [refreshing, setRefreshing] = useState(false);
   const [activeCategory, setActiveCategory] = useState('all');
   const [activeSubCategory, setActiveSubCategory] = useState<string | null>(null);
+  const [chatRequestCount, setChatRequestCount] = useState(0);
+  const [chatPartnerIds, setChatPartnerIds] = useState<Set<string>>(new Set());
   const flatListRef = useRef<FlatList>(null);
   const composeBoxRef = useRef<{ expand: () => void } | null>(null);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
@@ -94,6 +96,47 @@ export default function HomeFeed() {
       socket.off('postDeleted', handlePostDeleted);
     };
   }, [socket]);
+
+  // Fetch total unread count (requests + unread messages) + real-time updates
+  const refreshUnreadCount = useCallback(async () => {
+    if (!anonymousId) return;
+    try {
+      const data = await api.getUnreadCount(anonymousId);
+      setChatRequestCount(data.total ?? 0);
+    } catch (_) {}
+  }, [anonymousId]);
+
+  // Refresh badge every time home screen comes into focus (e.g. after user comes back from chats)
+  useFocusEffect(
+    useCallback(() => {
+      refreshUnreadCount();
+      // Also refresh who we're already chatting with
+      if (anonymousId) {
+        api.getMyChats(anonymousId).then((chats: any[]) => {
+          if (!Array.isArray(chats)) return;
+          const ids = new Set<string>();
+          chats.forEach((c: any) => {
+            const otherId = c.fromAnonymousId === anonymousId ? c.toAnonymousId : c.fromAnonymousId;
+            ids.add(otherId);
+          });
+          setChatPartnerIds(ids);
+        }).catch(() => {});
+      }
+    }, [refreshUnreadCount, anonymousId])
+  );
+
+  useEffect(() => {
+    if (!socket) return;
+    const handler = () => refreshUnreadCount();
+    socket.on('new_chat_request', handler);
+    socket.on('new_message', handler);
+    socket.on('chat_request_accepted', handler);
+    return () => {
+      socket.off('new_chat_request', handler);
+      socket.off('new_message', handler);
+      socket.off('chat_request_accepted', handler);
+    };
+  }, [socket, refreshUnreadCount]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -290,21 +333,24 @@ export default function HomeFeed() {
             </View>
           }
           renderItem={({ item }) => (
-            <PostCard 
-              post={item} 
-              onDelete={(id) => setPosts((prev: any) => prev.filter((p: any) => p._id !== id))} 
+            <PostCard
+              post={item}
+              onDelete={(id) => setPosts((prev: any) => prev.filter((p: any) => p._id !== id))}
               expanded={expandedPostId === item._id}
               onToggleExpand={() => setExpandedPostId(expandedPostId === item._id ? null : item._id)}
+              chatPartnerIds={chatPartnerIds}
             />
           )}
         />
       )}
 
-      <BottomNavBar 
+      <BottomNavBar
         activeTab="home"
-        onHomePress={scrollToTopAndCompose} 
-        onComposePress={scrollToTopAndCompose} 
-        onProfilePress={() => router.push('/profile')} 
+        onHomePress={scrollToTopAndCompose}
+        onComposePress={scrollToTopAndCompose}
+        onChatsPress={() => router.push('/chats' as any)}
+        onProfilePress={() => router.push('/profile')}
+        chatRequestCount={chatRequestCount}
       />
 
       <NameModal />

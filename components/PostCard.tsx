@@ -21,16 +21,18 @@ import { timeAgo } from '../utils/time';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 import CommentThread from './CommentThread';
+import ChatRequestModal from './ChatRequestModal';
 
 type PostCardProps = {
   post: any;
   onDelete: (id: string) => void;
   expanded?: boolean;
   onToggleExpand?: () => void;
+  chatPartnerIds?: Set<string>;
 };
 
-export default function PostCard({ post, onDelete, expanded: propExpanded, onToggleExpand }: PostCardProps) {
-  const { anonymousId, location, socket } = useAuth();
+export default function PostCard({ post, onDelete, expanded: propExpanded, onToggleExpand, chatPartnerIds }: PostCardProps) {
+  const { anonymousId, nickname, location, socket, requireName } = useAuth();
   const [localExpanded, setLocalExpanded] = useState(false);
   const isExpanded = propExpanded !== undefined ? propExpanded : localExpanded;
 
@@ -38,6 +40,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   const [loadingComments, setLoadingComments] = useState(false);
   const [isReported, setIsReported] = useState(false);
   const [localCommentsCount, setLocalCommentsCount] = useState(post.commentsCount);
+  const [chatTarget, setChatTarget] = useState<{ anonymousId: string, nickname: string, postId: string } | null>(null);
   const isOwnPost = anonymousId === post.anonymousId;
 
   // Sync local count with post prop updates (like pull-to-refresh)
@@ -140,6 +143,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   };
 
   return (
+    <>
     <View style={styles.card}>
       <View style={styles.header}>
         {/* Left: Avatar + Info */}
@@ -190,6 +194,25 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
           <Eye size={15} color="#94a3b8" />
           <Text style={styles.statText}>{post.views || 0}</Text>
         </View>
+        {/* Message button — only on other people's posts and not if already chatting */}
+        {!isOwnPost && !chatPartnerIds?.has(post.anonymousId) && (
+          <TouchableOpacity
+            style={styles.msgBtn}
+            onPress={() => {
+              requireName(() => {
+                setChatTarget({
+                  anonymousId: post.anonymousId,
+                  nickname: post.nickname || 'Anonymous',
+                  postId: post._id
+                });
+              });
+            }}
+            activeOpacity={0.8}
+          >
+            <MessageCircle size={13} color="#0f172a" />
+            <Text style={styles.msgBtnText}>Message</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {isExpanded && (
@@ -205,11 +228,30 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
                 setLocalCommentsCount(cnt => cnt + 1);
                 return [...prev, c];
               });
-            }} 
+            }}
+            onMessageUser={(user) => {
+              requireName(() => {
+                setChatTarget({
+                  anonymousId: user.anonymousId,
+                  nickname: user.nickname,
+                  postId: post._id
+                });
+              });
+            }}
           />
         </View>
       )}
     </View>
+
+    {/* Chat Request Modal */}
+    {chatTarget && (
+      <ChatRequestModal
+        visible={!!chatTarget}
+        onClose={() => setChatTarget(null)}
+        toPost={{ _id: chatTarget.postId, nickname: chatTarget.nickname, anonymousId: chatTarget.anonymousId }}
+      />
+    )}
+    </>
   );
 }
 
@@ -232,5 +274,14 @@ const styles = StyleSheet.create({
   reportedText: { color: '#ef4444' },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, flexWrap: 'wrap' },
   locationBadge: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  locationBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' }
+  locationBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' },
+  msgBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    marginLeft: 'auto',
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 10, paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1, borderColor: '#e2e8f0',
+  },
+  msgBtnText: { fontSize: 11, fontWeight: '700', color: '#0f172a' },
 });
