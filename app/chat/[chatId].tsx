@@ -5,8 +5,10 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, Send, Trash2, ImagePlus, X } from 'lucide-react-native';
+import { ArrowLeft, Send, Trash2, ImagePlus, X, Check } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
+import * as Linking from 'expo-linking';
 import ImageViewer from '../../components/ImageViewer';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
@@ -159,12 +161,22 @@ export default function ChatScreen() {
 
     // Optimistic update
     const tempId = `temp_${Date.now()}`;
-    const tempMsg = { _id: tempId, fromAnonymousId: anonymousId, text: msgText, images: imgsToSend, createdAt: new Date().toISOString() };
+    const tempMsg = { 
+      _id: tempId, 
+      fromAnonymousId: anonymousId, 
+      text: msgText, 
+      images: imgsToSend, 
+      createdAt: new Date().toISOString() 
+    };
     setMessages(prev => [...prev, tempMsg]);
     setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
 
     try {
-      const saved = await api.sendMessage(chatId, { fromAnonymousId: anonymousId, text: msgText, images: imgsToSend });
+      const saved = await api.sendMessage(chatId, { 
+        fromAnonymousId: anonymousId, 
+        text: msgText, 
+        images: imgsToSend
+      });
       setMessages(prev => prev.map(m => m._id === tempId ? saved : m));
     } catch {
       setMessages(prev => prev.filter(m => m._id !== tempId));
@@ -275,14 +287,24 @@ export default function ChatScreen() {
                         }
                       }}
                     >
-                      <Image source={{ uri: img }} style={imgStyle} />
+                      <Image source={{ uri: img }} style={imgStyle} resizeMode="cover" />
                     </TouchableOpacity>
                   );
                 })}
               </View>
             )}
-            {item.text ? <Text style={[styles.bubbleText, isMe && styles.bubbleTextMe, item.images?.length > 0 && { marginTop: 4 }]}>{item.text}</Text> : null}
+
+            {!!item.text && (
+              <Text style={[styles.bubbleText, isMe && styles.bubbleTextMe, item.images?.length > 0 ? { marginTop: 6, paddingHorizontal: 10, paddingBottom: 6 } : {}]}>
+                {item.text}
+              </Text>
+            )}
           </TouchableOpacity>
+          {isMe && (
+            <View style={{ marginBottom: 4 }}>
+              {isTemp ? <ActivityIndicator size={12} color="#94a3b8" /> : <Check size={14} color="#94a3b8" />}
+            </View>
+          )}
         </View>
       </>
     );
@@ -353,6 +375,7 @@ export default function ChatScreen() {
               ))}
             </ScrollView>
           )}
+
           <View style={styles.inputBar}>
             <TouchableOpacity style={styles.imgBtn} onPress={pickImages}>
               <ImagePlus size={22} color="#64748b" />
@@ -433,17 +456,27 @@ const styles = StyleSheet.create({
   bubbleImgDouble: { width: 110, height: 160, borderRadius: 12, backgroundColor: '#cbd5e1' },
   bubbleImgGrid: { width: 110, height: 110, borderRadius: 12, backgroundColor: '#cbd5e1' },
 
+  bubbleDocs: { gap: 6, marginVertical: 4 },
+  docBubble: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, borderWidth: 1 },
+  docBubbleMe: { backgroundColor: '#1e293b', borderColor: '#334155' },
+  docBubbleThem: { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' },
+  docBubbleText: { fontSize: 13, color: '#0f172a', fontWeight: '600', flex: 1 },
+  docBubbleTextMe: { color: '#fff' },
+
   inputContainer: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   imagePreviewScroll: { paddingHorizontal: 14, paddingTop: 10, maxHeight: 90 },
   imagePreviewWrap: { position: 'relative', marginRight: 10 },
   imagePreview: { width: 70, height: 70, borderRadius: 8 },
   imagePreviewRemove: { position: 'absolute', top: -5, right: -5, backgroundColor: '#ef4444', width: 20, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   
+  docPreviewWrap: { position: 'relative', marginRight: 10, padding: 10, backgroundColor: '#f1f5f9', borderRadius: 10, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 150 },
+  docPreviewText: { fontSize: 12, color: '#0f172a', flex: 1 },
+
   inputBar: {
-    flexDirection: 'row', alignItems: 'flex-end', gap: 10,
-    paddingHorizontal: 14, paddingVertical: 10,
+    flexDirection: 'row', alignItems: 'flex-end', gap: 6,
+    paddingHorizontal: 10, paddingVertical: 10,
   },
-  imgBtn: { padding: 10, paddingBottom: 12 },
+  imgBtn: { padding: 8, paddingBottom: 10 },
   input: {
     flex: 1, backgroundColor: '#f8fafc',
     borderRadius: 22, borderWidth: 1.5, borderColor: '#e2e8f0',

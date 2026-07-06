@@ -150,7 +150,7 @@ export const api = {
     return res.json();
   },
 
-  sendMessage: async (chatId: string, data: { fromAnonymousId: string; text: string; images?: string[] }) => {
+  sendMessage: async (chatId: string, data: { fromAnonymousId: string; text: string; images?: string[]; documents?: { base64: string, name: string }[] }) => {
     const res = await fetch(`${API_URL}/chats/${chatId}/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -159,10 +159,7 @@ export const api = {
     return res.json();
   },
 
-  getUnreadCount: async (anonymousId: string) => {
-    const res = await fetch(`${API_URL}/chats/unread/${anonymousId}`);
-    return res.json();
-  },
+
 
   getNotificationsUnreadCount: async (anonymousId: string) => {
     const res = await fetch(`${API_URL}/notifications/${anonymousId}/unread-count`);

@@ -154,7 +154,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
             <View style={styles.metaRow}>
               <Text style={styles.meta}>{timeAgo(post.createdAt)}</Text>
               <Text style={styles.metaDot}>·</Text>
-              <Text style={styles.meta}>{calculateDistance(post.location.coordinates, location)}</Text>
+              <Text style={styles.meta}>{calculateDistance(post.location?.coordinates, location)}</Text>
               {post.locationName ? (
                 <View style={styles.locationBadge}>
                   <MapPin size={9} color="#475569" />

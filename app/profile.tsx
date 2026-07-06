@@ -114,11 +114,12 @@ export default function ProfileScreen() {
         }
       />
 
-      <BottomNavBar 
+      <BottomNavBar
         activeTab="profile"
-        onHomePress={() => router.push('/')} 
-        onComposePress={() => router.push('/')} 
-        onProfilePress={() => {}} 
+        onHomePress={() => router.push('/')}
+        onComposePress={() => router.push('/')}
+        onChatsPress={() => router.push('/chats')}
+        onProfilePress={() => {}}
       />
     </SafeAreaView>
   );

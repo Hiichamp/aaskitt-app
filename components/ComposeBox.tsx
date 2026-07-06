@@ -26,7 +26,7 @@ const { width } = Dimensions.get('window');
 const PILL_WIDTH = (width - 36 - 36 - 10) / 2;
 
 const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) => void }, ref) => {
-  const { requireName, anonymousId, nickname } = useAuth();
+  const { requireName, anonymousId, nickname, location } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
@@ -54,14 +54,15 @@ const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) =
     if (!content.trim()) return;
     if (!selectedLocation) { setLocationError(true); return; }
     setLocationError(false);
+    
     setPosting(true);
     try {
       const res = await api.createPost({
         anonymousId,
         nickname,
         content: content.trim(),
-        latitude: selectedLocation.lat,
-        longitude: selectedLocation.lng,
+        latitude: location ? location.latitude : selectedLocation.lat,
+        longitude: location ? location.longitude : selectedLocation.lng,
         locationName: selectedLocation.name,
       });
       onPostCreated(res);

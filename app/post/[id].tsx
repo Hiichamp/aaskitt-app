@@ -18,7 +18,11 @@ export default function PostScreen() {
     const fetchPost = async () => {
       try {
         const data = await api.getPost(id as string);
-        setPost(data);
+        if (data.error) {
+          setPost(null);
+        } else {
+          setPost(data);
+        }
       } catch (err) {
         console.error(err);
       } finally {
@@ -74,6 +78,7 @@ export default function PostScreen() {
         activeTab="none"
         onHomePress={() => router.push('/')} 
         onComposePress={() => router.push('/')} 
+        onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')} 
       />
     </SafeAreaView>

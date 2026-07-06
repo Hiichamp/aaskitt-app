@@ -181,6 +181,18 @@ export default function NotificationsScreen() {
     Notifications.setBadgeCountAsync(0).catch(() => {});
   }, [anonymousId]);
 
+  const { socket } = useAuth();
+  useEffect(() => {
+    if (!socket) return;
+    const handlePostDeleted = (deletedPostId: string) => {
+      setNotifications(prev => prev.filter(n => n.postId !== deletedPostId));
+    };
+    socket.on('postDeleted', handlePostDeleted);
+    return () => {
+      socket.off('postDeleted', handlePostDeleted);
+    };
+  }, [socket]);
+
   // Group into Today / Earlier
   const grouped = (() => {
     const today = new Date();
@@ -262,6 +274,7 @@ export default function NotificationsScreen() {
         activeTab="none"
         onHomePress={() => router.push('/')}
         onComposePress={() => router.push('/')}
+        onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')}
       />
     </SafeAreaView>

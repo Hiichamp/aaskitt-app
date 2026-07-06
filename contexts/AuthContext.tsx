@@ -123,10 +123,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 return;
               }
             }
-            setLocation({ latitude: 28.6139, longitude: 77.2090 });
+            setLocation({ latitude: 17.3850, longitude: 78.4867 }); // Fallback to Hyderabad
           } catch (locErr: any) {
             console.log('Location fallback:', locErr.message || locErr);
-            setLocation({ latitude: 28.6139, longitude: 77.2090 });
+            setLocation({ latitude: 17.3850, longitude: 78.4867 }); // Fallback to Hyderabad
           }
         })();
       } catch (err) {
