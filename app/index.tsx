@@ -215,7 +215,7 @@ export default function HomeFeed() {
             <MapPin size={24} color="#000" />
             <View style={styles.headerTitles}>
               <Text style={styles.title} numberOfLines={1}>AASKITT</Text>
-              <Text style={styles.subtitle} numberOfLines={1}>Anonymous Hyperlocal</Text>
+              <Text style={styles.subtitle} numberOfLines={1}>Student Market Place</Text>
             </View>
           </View>
         </View>
@@ -231,7 +231,7 @@ export default function HomeFeed() {
           <MapPin size={24} color="#000" />
           <View style={styles.headerTitles}>
             <Text style={styles.title} numberOfLines={1}>AASKITT</Text>
-            <Text style={styles.subtitle} numberOfLines={1}>Anonymous Hyperlocal</Text>
+            <Text style={styles.subtitle} numberOfLines={1}>Student Market Place</Text>
           </View>
         </View>
         <View style={styles.headerRight}>

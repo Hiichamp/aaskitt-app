@@ -81,6 +81,15 @@ export const api = {
     });
   },
 
+  editPost: async (postId: string, anonymousId: string, content: string) => {
+    const res = await fetch(`${API_URL}/posts/${postId}/edit`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonymousId, content }),
+    });
+    return res.json();
+  },
+
   reportPost: async (postId: string) => {
     return fetch(`${API_URL}/posts/${postId}/report`, {
       method: 'POST',

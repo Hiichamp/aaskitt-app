@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Alert, LayoutAnimation, Platform, UIManager } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, LayoutAnimation, Platform, UIManager } from 'react-native';
 
 // Enable LayoutAnimation on Android (required to prevent crash)
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
-import { MessageCircle, Eye, Trash2, Flag, MapPin } from 'lucide-react-native';
+import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X } from 'lucide-react-native';
 
 // Safe avatar component that won't crash if SVG fails to load
 const SafeAvatar = ({ name, size = 36 }: { name: string; size?: number }) => {
@@ -43,6 +43,13 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   const [chatTarget, setChatTarget] = useState<{ anonymousId: string, nickname: string, postId: string } | null>(null);
   const isOwnPost = anonymousId === post.anonymousId;
 
+  // Edit state
+  const [isEditing, setIsEditing] = useState(false);
+  const [editText, setEditText] = useState(post.content);
+  const [localContent, setLocalContent] = useState(post.content);
+  const [localEditedAt, setLocalEditedAt] = useState(post.editedAt || null);
+  const [saving, setSaving] = useState(false);
+
   // Sync local count with post prop updates (like pull-to-refresh)
   React.useEffect(() => {
     setLocalCommentsCount(post.commentsCount);
@@ -70,10 +77,19 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
       }
     };
 
+    const handlePostEdited = (data: { postId: string, content: string, editedAt: string }) => {
+      if (data.postId === post._id) {
+        setLocalContent(data.content);
+        setLocalEditedAt(data.editedAt);
+      }
+    };
+
     socket.on('commentAdded', handleNewComment);
+    socket.on('postEdited', handlePostEdited);
 
     return () => {
       socket.off('commentAdded', handleNewComment);
+      socket.off('postEdited', handlePostEdited);
     };
   }, [socket, isExpanded, post._id, anonymousId]);
 
@@ -116,6 +132,34 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
         }
       ]);
     }
+  };
+
+  const handleEdit = () => {
+    setEditText(localContent);
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editText.trim()) return;
+    if (editText.trim() === localContent) { setIsEditing(false); return; }
+    setSaving(true);
+    try {
+      const updated = await api.editPost(post._id, anonymousId!, editText.trim());
+      if (!updated.error) {
+        setLocalContent(updated.content);
+        setLocalEditedAt(updated.editedAt);
+      }
+      setIsEditing(false);
+    } catch (e) {
+      Alert.alert('Error', 'Could not save edit. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    setEditText(localContent);
   };
 
   const handleReport = () => {
@@ -165,11 +209,16 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
           </View>
         </View>
 
-        {/* Right: action button */}
+        {/* Right: action buttons */}
         {isOwnPost ? (
-          <TouchableOpacity onPress={handleDelete} style={styles.actionBtn}>
-            <Trash2 size={15} color="#ef4444" />
-          </TouchableOpacity>
+          <View style={styles.ownActions}>
+            <TouchableOpacity onPress={handleEdit} style={styles.actionBtn}>
+              <Pencil size={14} color="#64748b" />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={handleDelete} style={styles.actionBtn}>
+              <Trash2 size={15} color="#ef4444" />
+            </TouchableOpacity>
+          </View>
         ) : (
           <TouchableOpacity
             onPress={handleReport}
@@ -181,9 +230,36 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
         )}
       </View>
 
-      <TouchableOpacity activeOpacity={0.8} onPress={handleExpand}>
-        <Text style={styles.content}>{post.content}</Text>
-      </TouchableOpacity>
+      {isEditing ? (
+        <View style={styles.editContainer}>
+          <TextInput
+            style={styles.editInput}
+            value={editText}
+            onChangeText={setEditText}
+            multiline
+            autoFocus
+            maxLength={1000}
+            textAlignVertical="top"
+          />
+          <View style={styles.editActions}>
+            <TouchableOpacity style={styles.editCancelBtn} onPress={handleCancelEdit} disabled={saving}>
+              <X size={14} color="#64748b" />
+              <Text style={styles.editCancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.editSaveBtn} onPress={handleSaveEdit} disabled={saving || !editText.trim()}>
+              <Check size={14} color="#fff" />
+              <Text style={styles.editSaveText}>{saving ? 'Saving...' : 'Save'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <TouchableOpacity activeOpacity={0.8} onPress={handleExpand}>
+          <Text style={styles.content}>{localContent}</Text>
+          {localEditedAt && (
+            <Text style={styles.editedTag}>(edited)</Text>
+          )}
+        </TouchableOpacity>
+      )}
 
       <View style={styles.footer}>
         <TouchableOpacity style={styles.stat} onPress={handleExpand}>
@@ -265,7 +341,20 @@ const styles = StyleSheet.create({
   metaDot: { fontSize: 10, color: '#cbd5e1', fontWeight: '600' },
   actionBtn: { padding: 6, backgroundColor: '#f8fafc', borderRadius: 14, marginLeft: 6 },
   reportedBtn: { backgroundColor: '#fee2e2' },
+  ownActions: { flexDirection: 'row', gap: 4 },
   content: { fontSize: 15, color: '#334155', lineHeight: 23, marginBottom: 14, fontWeight: '400' },
+  editedTag: { fontSize: 10, color: '#b0bec5', fontStyle: 'italic', marginBottom: 10, marginTop: -10, letterSpacing: 0.2 },
+  editContainer: { marginBottom: 14 },
+  editInput: {
+    borderWidth: 1.5, borderColor: '#6366f1', borderRadius: 12,
+    padding: 12, fontSize: 15, color: '#1e293b', lineHeight: 22,
+    backgroundColor: '#f8f8ff', minHeight: 80,
+  },
+  editActions: { flexDirection: 'row', gap: 8, marginTop: 8, justifyContent: 'flex-end' },
+  editCancelBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: '#f1f5f9' },
+  editCancelText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
+  editSaveBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: '#6366f1' },
+  editSaveText: { fontSize: 13, fontWeight: '700', color: '#fff' },
   footer: { flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: '#f8fafc', paddingTop: 12 },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f8fafc', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
   statText: { fontSize: 12, color: '#64748b', fontWeight: '700' },
