@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, LogOut } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
 // Safe avatar component that won't crash if SVG fails to load
@@ -20,10 +20,40 @@ import BottomNavBar from '../components/BottomNavBar';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, joinedAt } = useAuth();
+  const { anonymousId, nickname, joinedAt, logout } = useAuth();
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // After logout, nickname becomes null — redirect to home
+  const wasLoggedOutRef = React.useRef(false);
+  useEffect(() => {
+    if (wasLoggedOutRef.current && !nickname) {
+      wasLoggedOutRef.current = false;
+      router.replace('/');
+    }
+  }, [nickname]);
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Log Out',
+      'Are you sure you want to log out?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Log Out',
+          style: 'destructive',
+          onPress: async () => {
+            setLoggingOut(true);
+            wasLoggedOutRef.current = true;
+            await logout();
+            setLoggingOut(false);
+          },
+        },
+      ]
+    );
+  };
 
   useEffect(() => {
     const fetchMyPosts = async () => {
@@ -81,7 +111,12 @@ export default function ProfileScreen() {
           <ChevronLeft size={24} color="#0f172a" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Profile</Text>
-        <View style={{ width: 24 }} />
+        <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn} disabled={loggingOut}>
+          {loggingOut
+            ? <ActivityIndicator size="small" color="#ef4444" />
+            : <LogOut size={18} color="#ef4444" />
+          }
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -143,6 +178,7 @@ const styles = StyleSheet.create({
     elevation: 2
   },
   backBtn: { padding: 4 },
+  logoutBtn: { padding: 6, backgroundColor: '#fef2f2', borderRadius: 12 },
   headerTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a', letterSpacing: -0.5 },
   profileInfo: {
     alignItems: 'center',

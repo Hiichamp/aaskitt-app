@@ -9,6 +9,15 @@ export const api = {
     });
     return res.json();
   },
+
+  googleSignIn: async (idToken: string, anonymousId: string) => {
+    const res = await fetch(`${API_URL}/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken, anonymousId }),
+    });
+    return res.json();
+  },
   
   ping: async (anonymousId: string) => {
     return fetch(`${API_URL}/auth/ping`, {

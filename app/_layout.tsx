@@ -4,6 +4,10 @@ import { AuthProvider } from '../contexts/AuthContext';
 import { View, Text, LogBox } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import UpdateModal from '../components/UpdateModal';
+import { configureGoogleSignIn } from '../services/googleAuth';
+
+// Initialize Google Sign-In as early as possible
+configureGoogleSignIn();
 
 // Suppress non-critical warnings that can interfere with production
 LogBox.ignoreLogs([

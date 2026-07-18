@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
+import { signInWithGoogle } from '../services/googleAuth';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -27,6 +28,8 @@ type AuthContextType = {
   setShowNameModal: (v: boolean) => void;
   requireName: (callback: () => void) => void;
   saveNickname: (name: string) => Promise<void>;
+  loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
+  logout: () => Promise<void>;
   ready: boolean;
 };
 
@@ -169,9 +172,65 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  const loginWithGoogle = async (): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const result = await signInWithGoogle();
+      if (!result.success) {
+        if (result.cancelled) return { success: false };
+        return { success: false, error: result.error };
+      }
+      const res = await api.googleSignIn(result.idToken, anonymousId || '');
+      if (res.error) return { success: false, error: res.error };
+
+      await AsyncStorage.setItem('anonymousId', res.anonymousId);
+      await AsyncStorage.setItem('nickname', res.nickname);
+      setAnonymousId(res.anonymousId);
+      setNickname(res.nickname);
+      setShowNameModal(false);
+      if (pendingCallback) {
+        pendingCallback();
+        setPendingCallback(null);
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Google Sign-In failed' };
+    }
+  };
+
+  const logout = async () => {
+    // Sign out from Google in background — never block logout on this
+    setTimeout(() => {
+      try {
+        const { GoogleSignin } = require('@react-native-google-signin/google-signin');
+        GoogleSignin.signOut().catch(() => {});
+      } catch (_) {}
+    }, 0);
+
+    // Clear all stored data immediately
+    try {
+      await AsyncStorage.multiRemove(['anonymousId', 'nickname', 'joinedAt']);
+    } catch (_) {}
+
+    // Generate a fresh anonymous ID for the new session
+    const newId = 'anon_' + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+    const newJoinDate = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    try {
+      await AsyncStorage.setItem('anonymousId', newId);
+      await AsyncStorage.setItem('joinedAt', newJoinDate);
+    } catch (_) {}
+
+    // Reset state — this triggers the useEffect in profile.tsx to navigate home
+    setNickname(null);
+    setAnonymousId(newId);
+    setJoinedAt(newJoinDate);
+    setShowNameModal(false);
+    setPendingCallback(null);
+  };
+
   return (
     <AuthContext.Provider value={{
-      anonymousId, nickname, location, socket, joinedAt, showNameModal, setShowNameModal, requireName, saveNickname, ready
+      anonymousId, nickname, location, socket, joinedAt, showNameModal, setShowNameModal,
+      requireName, saveNickname, loginWithGoogle, logout, ready
     }}>
       {children}
     </AuthContext.Provider>
