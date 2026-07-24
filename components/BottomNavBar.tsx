@@ -1,14 +1,16 @@
 import React from 'react';
-import { View, TouchableOpacity, StyleSheet, Text } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Text, Keyboard, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, MessageSquare, User } from 'lucide-react-native';
+import { Home, MessageSquare, User, Users } from 'lucide-react-native';
+import { useAuth } from '../contexts/AuthContext';
 
 type BottomNavBarProps = {
-  activeTab?: 'home' | 'chats' | 'profile' | 'none';
+  activeTab?: 'home' | 'chats' | 'profile' | 'community' | 'none';
   onHomePress: () => void;
   onComposePress: () => void;
   onProfilePress: () => void;
   onChatsPress: () => void;
+  onCommunityPress: () => void;
   chatRequestCount?: number;
 };
 
@@ -17,10 +19,31 @@ export default function BottomNavBar({
   onHomePress,
   onChatsPress,
   onProfilePress,
+  onCommunityPress,
   chatRequestCount = 0,
 }: BottomNavBarProps) {
+  const { requireName } = useAuth();
   const insets = useSafeAreaInsets();
   const bottomSpacing = Math.max(insets.bottom, 12);
+  const [isKeyboardVisible, setKeyboardVisible] = React.useState(false);
+
+  React.useEffect(() => {
+    const keyboardDidShowListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setKeyboardVisible(true)
+    );
+    const keyboardDidHideListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardVisible(false)
+    );
+
+    return () => {
+      keyboardDidHideListener.remove();
+      keyboardDidShowListener.remove();
+    };
+  }, []);
+
+  if (isKeyboardVisible) return null;
 
   return (
     <View style={[styles.container, { bottom: bottomSpacing + 8 }]}>
@@ -29,6 +52,12 @@ export default function BottomNavBar({
         <TouchableOpacity style={styles.navItem} onPress={onHomePress}>
           <Home size={22} color={activeTab === 'home' ? '#0f172a' : '#94a3b8'} />
           <Text style={[styles.navText, activeTab === 'home' && styles.navTextActive]}>Feed</Text>
+        </TouchableOpacity>
+
+        {/* Community */}
+        <TouchableOpacity style={styles.navItem} onPress={onCommunityPress}>
+          <Users size={22} color={activeTab === 'community' ? '#0f172a' : '#94a3b8'} />
+          <Text style={[styles.navText, activeTab === 'community' && styles.navTextActive]}>Community</Text>
         </TouchableOpacity>
 
         {/* Messages */}
@@ -45,7 +74,7 @@ export default function BottomNavBar({
         </TouchableOpacity>
 
         {/* Profile */}
-        <TouchableOpacity style={styles.navItem} onPress={onProfilePress}>
+        <TouchableOpacity style={styles.navItem} onPress={() => requireName(onProfilePress)}>
           <User size={22} color={activeTab === 'profile' ? '#0f172a' : '#94a3b8'} />
           <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>Profile</Text>
         </TouchableOpacity>

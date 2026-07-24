@@ -349,6 +349,7 @@ export default function HomeFeed() {
         onHomePress={scrollToTopAndCompose}
         onComposePress={scrollToTopAndCompose}
         onChatsPress={() => router.push('/chats' as any)}
+        onCommunityPress={() => router.push('/community')}
         onProfilePress={() => router.push('/profile')}
         chatRequestCount={chatRequestCount}
       />

@@ -275,6 +275,7 @@ export default function NotificationsScreen() {
         onHomePress={() => router.push('/')}
         onComposePress={() => router.push('/')}
         onChatsPress={() => router.push('/chats')}
+        onCommunityPress={() => router.push('/community')}
         onProfilePress={() => router.push('/profile')}
       />
     </SafeAreaView>

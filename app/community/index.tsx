@@ -1,0 +1,362 @@
+import React, { useState, useCallback } from 'react';
+import {
+  View, Text, StyleSheet, FlatList, TouchableOpacity,
+  ActivityIndicator, RefreshControl, Alert, Modal
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { Plus, Users, ChevronRight, Shield, Tag, X } from 'lucide-react-native';
+import { useAuth } from '../../contexts/AuthContext';
+import { API_URL } from '../../constants/config';
+import BottomNavBar from '../../components/BottomNavBar';
+
+// ─── Join Confirmation Modal ──────────────────────────────────────────────────
+function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => void; onDismiss: () => void }) {
+  return (
+    <Modal visible transparent animationType="fade">
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalCard}>
+          {/* Avatar */}
+          <View style={styles.modalAvatar}>
+            <Text style={styles.modalAvatarText}>{group.name.charAt(0).toUpperCase()}</Text>
+          </View>
+
+          <Text style={styles.modalGroupName}>{group.name}</Text>
+          <Text style={styles.modalBy}>by {group.creatorNickname}</Text>
+
+          {/* Tags */}
+          {group.tags?.length > 0 && (
+            <View style={styles.modalTagsRow}>
+              {group.tags.map((t: string) => (
+                <View key={t} style={styles.modalTag}>
+                  <Text style={styles.modalTagText}># {t}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Rules preview */}
+          {!!group.rules && (
+            <View style={styles.modalRulesBox}>
+              <Text style={styles.modalRulesLabel}>📋 Rules</Text>
+              <Text style={styles.modalRulesText} numberOfLines={4}>{group.rules}</Text>
+            </View>
+          )}
+
+          <View style={styles.modalBtns}>
+            <TouchableOpacity style={styles.cancelBtn} onPress={onDismiss}>
+              <Text style={styles.cancelBtnText}>Not now</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.joinConfirmBtn} onPress={onJoin}>
+              <Text style={styles.joinConfirmBtnText}>Join Group →</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Main Screen ──────────────────────────────────────────────────────────────
+export default function CommunityIndexScreen() {
+  const router = useRouter();
+  const { anonymousId, nickname, requireName, expoPushToken } = useAuth();
+  const [groups, setGroups] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingGroup, setPendingGroup] = useState<any>(null);  // group waiting for join confirm
+  const [joining, setJoining] = useState(false);
+
+  const fetchGroups = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/groups`);
+      const data = await res.json();
+      setGroups(Array.isArray(data) ? data : []);
+    } catch { /* ignore */ }
+    finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => { fetchGroups(); }, [fetchGroups]));
+
+  const handleGroupPress = (item: any) => {
+    const isMod = item.creatorId === anonymousId;
+    const isMember = item.members?.some((m: any) => m.anonymousId === anonymousId);
+
+    if (isMod || isMember) {
+      // Already a member or mod — go straight in
+      router.push(`/community/${item._id}`);
+    } else {
+      // Show join confirmation popup
+      if (!nickname) {
+        requireName(() => setPendingGroup(item));
+      } else {
+        setPendingGroup(item);
+      }
+    }
+  };
+
+  const handleJoinConfirm = async () => {
+    if (!pendingGroup || !nickname) return;
+    setJoining(true);
+    try {
+      const res = await fetch(`${API_URL}/groups/${pendingGroup._id}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ anonymousId, nickname, expoPushToken: expoPushToken || undefined }),
+      });
+      if (res.ok) {
+        const groupId = pendingGroup._id;
+        setPendingGroup(null);
+        router.push(`/community/${groupId}`);
+      } else {
+        const data = await res.json();
+        Alert.alert('Error', data.error || 'Could not join group.');
+      }
+    } catch {
+      Alert.alert('Error', 'Network error.');
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const renderGroup = ({ item }: { item: any }) => {
+    const isMod = item.creatorId === anonymousId;
+    const isMember = item.members?.some((m: any) => m.anonymousId === anonymousId);
+    const initials = item.name.charAt(0).toUpperCase();
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={styles.card}
+        onPress={() => handleGroupPress(item)}
+      >
+        <View style={styles.cardAvatar}>
+          <Text style={styles.cardAvatarText}>{initials}</Text>
+        </View>
+        <View style={styles.cardBody}>
+          <View style={styles.cardTitleRow}>
+            <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
+            {isMod && (
+              <View style={styles.modBadge}>
+                <Shield size={10} color="#7c3aed" />
+                <Text style={styles.modBadgeText}>Mod</Text>
+              </View>
+            )}
+            {isMember && !isMod && (
+              <View style={styles.memberBadge}>
+                <Text style={styles.memberBadgeText}>Joined</Text>
+              </View>
+            )}
+          </View>
+          {!!item.rules && (
+            <Text style={styles.cardRules} numberOfLines={1}>{item.rules}</Text>
+          )}
+          {item.tags?.length > 0 && (
+            <View style={styles.cardTagsRow}>
+              {item.tags.slice(0, 3).map((t: string) => (
+                <View key={t} style={styles.cardTag}>
+                  <Text style={styles.cardTagText}># {t}</Text>
+                </View>
+              ))}
+              {item.tags.length > 3 && (
+                <Text style={styles.cardTagMore}>+{item.tags.length - 3}</Text>
+              )}
+            </View>
+          )}
+          <Text style={styles.cardBy}>by {item.creatorNickname}</Text>
+        </View>
+        <ChevronRight size={18} color="#cbd5e1" />
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.headerTitle}>Community</Text>
+          <Text style={styles.headerSub}>Join or create a group</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.createBtn}
+          onPress={() => router.push('/community/create')}
+          activeOpacity={0.82}
+        >
+          <Plus size={18} color="#fff" />
+          <Text style={styles.createBtnText}>Create</Text>
+        </TouchableOpacity>
+      </View>
+
+      {loading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color="#0f172a" size="large" />
+        </View>
+      ) : (
+        <FlatList
+          data={groups}
+          keyExtractor={item => item._id}
+          renderItem={renderGroup}
+          contentContainerStyle={styles.list}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchGroups(); }} />}
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Users size={40} color="#cbd5e1" />
+              <Text style={styles.emptyTitle}>No groups yet</Text>
+              <Text style={styles.emptyText}>Be the first to create a group!</Text>
+              <TouchableOpacity
+                style={styles.emptyCreateBtn}
+                onPress={() => router.push('/community/create')}
+              >
+                <Plus size={16} color="#fff" />
+                <Text style={styles.emptyCreateText}>Create Group</Text>
+              </TouchableOpacity>
+            </View>
+          }
+        />
+      )}
+
+      {/* Join Confirmation Modal */}
+      {pendingGroup && !joining && (
+        <JoinModal
+          group={pendingGroup}
+          onJoin={handleJoinConfirm}
+          onDismiss={() => setPendingGroup(null)}
+        />
+      )}
+      {joining && (
+        <View style={styles.joiningOverlay}>
+          <ActivityIndicator color="#fff" size="large" />
+          <Text style={styles.joiningText}>Joining...</Text>
+        </View>
+      )}
+
+      <BottomNavBar
+        activeTab="community"
+        onHomePress={() => router.push('/')}
+        onComposePress={() => router.push('/')}
+        onChatsPress={() => router.push('/chats')}
+        onCommunityPress={() => {}}
+        onProfilePress={() => router.push('/profile')}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f8fafc' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+
+  header: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: 20, paddingVertical: 14,
+    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+  },
+  headerTitle: { fontSize: 22, fontWeight: '900', color: '#0f172a', letterSpacing: -0.5 },
+  headerSub: { fontSize: 12, color: '#94a3b8', fontWeight: '500', marginTop: 2 },
+  createBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#0f172a', borderRadius: 20,
+    paddingHorizontal: 16, paddingVertical: 9,
+  },
+  createBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  list: { padding: 16, gap: 10, paddingBottom: 120 },
+
+  card: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 12,
+    borderWidth: 1, borderColor: '#f1f5f9',
+    shadowColor: '#000', shadowOpacity: 0.03, shadowRadius: 6, elevation: 1,
+  },
+  cardAvatar: {
+    width: 44, height: 44, borderRadius: 14,
+    backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
+  },
+  cardAvatarText: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  cardBody: { flex: 1, gap: 3 },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a', flex: 1 },
+  cardRules: { fontSize: 12, color: '#64748b', fontStyle: 'italic' },
+  cardBy: { fontSize: 11, color: '#94a3b8', fontWeight: '600' },
+
+  cardTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  cardTag: {
+    backgroundColor: '#f0fdf4', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2,
+    borderWidth: 1, borderColor: '#bbf7d0',
+  },
+  cardTagText: { fontSize: 10, fontWeight: '700', color: '#16a34a' },
+  cardTagMore: { fontSize: 10, color: '#94a3b8', fontWeight: '600', alignSelf: 'center' },
+
+  modBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 3,
+    backgroundColor: '#f3e8ff', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  modBadgeText: { fontSize: 10, fontWeight: '800', color: '#7c3aed' },
+  memberBadge: {
+    backgroundColor: '#f0fdf4', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  memberBadgeText: { fontSize: 10, fontWeight: '700', color: '#16a34a' },
+
+  emptyBox: { alignItems: 'center', paddingTop: 80, gap: 8 },
+  emptyTitle: { fontSize: 18, fontWeight: '800', color: '#334155', marginTop: 8 },
+  emptyText: { fontSize: 14, color: '#94a3b8' },
+  emptyCreateBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#0f172a', borderRadius: 20,
+    paddingHorizontal: 20, paddingVertical: 10, marginTop: 16,
+  },
+  emptyCreateText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+
+  // Join modal
+  modalOverlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center', alignItems: 'center', padding: 24,
+  },
+  modalCard: {
+    backgroundColor: '#fff', borderRadius: 24, padding: 24,
+    width: '100%', alignItems: 'center', gap: 10,
+    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 20, elevation: 10,
+  },
+  modalAvatar: {
+    width: 60, height: 60, borderRadius: 18,
+    backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
+    marginBottom: 4,
+  },
+  modalAvatarText: { color: '#fff', fontWeight: '900', fontSize: 26 },
+  modalGroupName: { fontSize: 20, fontWeight: '900', color: '#0f172a', textAlign: 'center' },
+  modalBy: { fontSize: 12, color: '#94a3b8', fontWeight: '600' },
+  modalTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
+  modalTag: {
+    backgroundColor: '#f0fdf4', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4,
+    borderWidth: 1, borderColor: '#bbf7d0',
+  },
+  modalTagText: { fontSize: 12, fontWeight: '700', color: '#16a34a' },
+  modalRulesBox: {
+    backgroundColor: '#f8fafc', borderRadius: 14, padding: 14, width: '100%',
+    borderWidth: 1, borderColor: '#e2e8f0', gap: 4,
+  },
+  modalRulesLabel: { fontSize: 12, fontWeight: '800', color: '#334155' },
+  modalRulesText: { fontSize: 12, color: '#64748b', lineHeight: 18 },
+  modalBtns: { flexDirection: 'row', gap: 10, width: '100%', marginTop: 4 },
+  cancelBtn: {
+    flex: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center',
+    backgroundColor: '#f1f5f9',
+  },
+  cancelBtnText: { color: '#64748b', fontWeight: '700', fontSize: 14 },
+  joinConfirmBtn: {
+    flex: 2, borderRadius: 14, paddingVertical: 12, alignItems: 'center',
+    backgroundColor: '#0f172a',
+  },
+  joinConfirmBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+
+  // Joining overlay
+  joiningOverlay: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', gap: 12,
+  },
+  joiningText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+});
