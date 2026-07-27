@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  ActivityIndicator, RefreshControl, Alert, Modal
+  ActivityIndicator, RefreshControl, Alert, Modal, Image
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -17,9 +17,14 @@ function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => voi
       <View style={styles.modalOverlay}>
         <View style={styles.modalCard}>
           {/* Avatar */}
-          <View style={styles.modalAvatar}>
-            <Text style={styles.modalAvatarText}>{group.name.charAt(0).toUpperCase()}</Text>
-          </View>
+          {group.dp
+            ? <Image source={{ uri: group.dp }} style={styles.modalAvatarImg} />
+            : (
+              <View style={styles.modalAvatar}>
+                <Text style={styles.modalAvatarText}>{group.name.charAt(0).toUpperCase()}</Text>
+              </View>
+            )
+          }
 
           <Text style={styles.modalGroupName}>{group.name}</Text>
           <Text style={styles.modalBy}>by {group.creatorNickname}</Text>
@@ -133,9 +138,14 @@ export default function CommunityIndexScreen() {
         style={styles.card}
         onPress={() => handleGroupPress(item)}
       >
-        <View style={styles.cardAvatar}>
-          <Text style={styles.cardAvatarText}>{initials}</Text>
-        </View>
+        {item.dp
+          ? <Image source={{ uri: item.dp }} style={styles.cardAvatarImg} />
+          : (
+            <View style={styles.cardAvatar}>
+              <Text style={styles.cardAvatarText}>{initials}</Text>
+            </View>
+          )
+        }
         <View style={styles.cardBody}>
           <View style={styles.cardTitleRow}>
             <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
@@ -276,6 +286,7 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 14,
     backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
   },
+  cardAvatarImg: { width: 44, height: 44, borderRadius: 14 },
   cardAvatarText: { color: '#fff', fontSize: 18, fontWeight: '800' },
   cardBody: { flex: 1, gap: 3 },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -322,10 +333,11 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 20, elevation: 10,
   },
   modalAvatar: {
-    width: 60, height: 60, borderRadius: 18,
+    width: 60, height: 60, borderRadius: 30,
     backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
     marginBottom: 4,
   },
+  modalAvatarImg: { width: 60, height: 60, borderRadius: 30, marginBottom: 4 },
   modalAvatarText: { color: '#fff', fontWeight: '900', fontSize: 26 },
   modalGroupName: { fontSize: 20, fontWeight: '900', color: '#0f172a', textAlign: 'center' },
   modalBy: { fontSize: 12, color: '#94a3b8', fontWeight: '600' },

@@ -1,18 +1,37 @@
 import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Alert, Animated
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+  Alert, Animated, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ChevronLeft, Users, FileText, CheckCircle, Tag, X, Plus } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import {
+  ChevronLeft, Users, FileText, CheckCircle, Tag, X, Plus,
+  Camera, TrendingUp, BadgeDollarSign, Star,
+} from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
+
+// ─── Group DP upload via backend ─────────────────────────────────────────────
+async function uploadGroupDp(base64: string, apiUrl: string): Promise<string> {
+  const res = await fetch(`${apiUrl}/groups/upload-dp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ base64: `data:image/jpeg;base64,${base64}` }),
+  });
+  const data = await res.json();
+  if (!data.url) throw new Error('Upload failed');
+  return data.url;
+}
 
 export default function CreateGroupScreen() {
   const router = useRouter();
   const { anonymousId, nickname, requireName, expoPushToken } = useAuth();
 
+  const [dp, setDp] = useState<string | null>(null);      // local uri
+  const [dpBase64, setDpBase64] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [rules, setRules] = useState('');
   const [tags, setTags] = useState<string[]>([]);
@@ -23,17 +42,45 @@ export default function CreateGroupScreen() {
 
   const checkAnim = useRef(new Animated.Value(0)).current;
 
-  const handleCreate = async () => {
-    if (!nickname) {
-      requireName(() => handleCreate());
+  // ── Pick group DP ───────────────────────────────────────────────────────────
+  const pickDP = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Allow photo access to set a group picture.');
       return;
     }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+      base64: true,
+    });
+    if (!result.canceled && result.assets[0]) {
+      setDp(result.assets[0].uri);
+      setDpBase64(result.assets[0].base64 || null);
+    }
+  };
+
+  // ── Create group ────────────────────────────────────────────────────────────
+  const handleCreate = async () => {
+    if (!nickname) { requireName(() => handleCreate()); return; }
     if (!name.trim()) {
       Alert.alert('Group name required', 'Please enter a name for your group.');
       return;
     }
     setLoading(true);
     try {
+      // Upload DP to Cloudinary via backend if selected
+      let dpUrl: string | null = null;
+      if (dpBase64) {
+        try {
+          dpUrl = await uploadGroupDp(dpBase64, API_URL);
+        } catch {
+          // non-blocking — continue without DP
+        }
+      }
+
       const res = await fetch(`${API_URL}/groups`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -43,6 +90,7 @@ export default function CreateGroupScreen() {
           name: name.trim(),
           rules: rules.trim(),
           tags,
+          dp: dpUrl,
           expoPushToken: expoPushToken || undefined,
         }),
       });
@@ -50,7 +98,9 @@ export default function CreateGroupScreen() {
       if (res.ok) {
         setCreatedGroup(data);
         setCreated(true);
-        Animated.spring(checkAnim, { toValue: 1, useNativeDriver: true, tension: 50, friction: 6 }).start();
+        Animated.spring(checkAnim, {
+          toValue: 1, useNativeDriver: true, tension: 50, friction: 6,
+        }).start();
       } else {
         Alert.alert('Error', data.error || 'Failed to create group.');
       }
@@ -61,24 +111,33 @@ export default function CreateGroupScreen() {
     }
   };
 
+  // ── Success screen ──────────────────────────────────────────────────────────
   if (created && createdGroup) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.successScreen}>
-          <Animated.View style={[styles.successIcon, {
-            transform: [{ scale: checkAnim }],
-            opacity: checkAnim,
-          }]}>
-            <CheckCircle size={64} color="#22c55e" />
+        <ScrollView contentContainerStyle={styles.successScreen} showsVerticalScrollIndicator={false}>
+          <Animated.View style={[styles.successIconWrap, { transform: [{ scale: checkAnim }], opacity: checkAnim }]}>
+            {createdGroup.dp
+              ? <Image source={{ uri: createdGroup.dp }} style={styles.successDp} />
+              : (
+                <View style={styles.successDpFallback}>
+                  <Text style={styles.successDpLetter}>{createdGroup.name.charAt(0).toUpperCase()}</Text>
+                </View>
+              )
+            }
+            <View style={styles.successCheck}>
+              <CheckCircle size={26} color="#fff" fill="#22c55e" />
+            </View>
           </Animated.View>
+
           <Text style={styles.successTitle}>Group Created! 🎉</Text>
           <Text style={styles.successGroupName}>{createdGroup.name}</Text>
-          <Text style={styles.successSub}>You are the moderator of this group.</Text>
+          <Text style={styles.successSub}>You are the Admin of this group.</Text>
 
           <View style={styles.inviteBox}>
-            <Text style={styles.inviteLabel}>Invite Code</Text>
+            <Text style={styles.inviteLabel}>INVITE CODE</Text>
             <Text style={styles.inviteCode}>{createdGroup.inviteCode}</Text>
-            <Text style={styles.inviteHint}>Share this code with others to join your group</Text>
+            <Text style={styles.inviteHint}>Share with friends to join your group</Text>
           </View>
 
           <TouchableOpacity
@@ -87,11 +146,12 @@ export default function CreateGroupScreen() {
           >
             <Text style={styles.enterBtnText}>Enter Group →</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
 
+  // ── Create form ─────────────────────────────────────────────────────────────
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -113,7 +173,27 @@ export default function CreateGroupScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Group Name */}
+
+          {/* ── Group DP Picker ── */}
+          <View style={styles.dpSection}>
+            <TouchableOpacity style={styles.dpCircle} onPress={pickDP} activeOpacity={0.8}>
+              {dp
+                ? <Image source={{ uri: dp }} style={styles.dpImage} />
+                : (
+                  <View style={styles.dpPlaceholder}>
+                    <Camera size={28} color="#94a3b8" />
+                    <Text style={styles.dpPlaceholderText}>Add Photo</Text>
+                  </View>
+                )
+              }
+              <View style={styles.dpEditBadge}>
+                <Camera size={12} color="#fff" />
+              </View>
+            </TouchableOpacity>
+            <Text style={styles.dpHint}>Group picture</Text>
+          </View>
+
+          {/* ── Group Name ── */}
           <View style={styles.fieldBlock}>
             <View style={styles.fieldLabel}>
               <Users size={16} color="#64748b" />
@@ -131,7 +211,7 @@ export default function CreateGroupScreen() {
             <Text style={styles.charCount}>{name.length}/60</Text>
           </View>
 
-          {/* Rules */}
+          {/* ── Rules ── */}
           <View style={styles.fieldBlock}>
             <View style={styles.fieldLabel}>
               <FileText size={16} color="#64748b" />
@@ -151,7 +231,7 @@ export default function CreateGroupScreen() {
             <Text style={styles.charCount}>{rules.length}/500</Text>
           </View>
 
-          {/* Tags */}
+          {/* ── Tags ── */}
           <View style={styles.fieldBlock}>
             <View style={styles.fieldLabel}>
               <Tag size={16} color="#64748b" />
@@ -169,9 +249,7 @@ export default function CreateGroupScreen() {
                 returnKeyType="done"
                 onSubmitEditing={() => {
                   const t = tagInput.trim();
-                  if (t && !tags.includes(t) && tags.length < 10) {
-                    setTags([...tags, t]);
-                  }
+                  if (t && !tags.includes(t) && tags.length < 10) setTags([...tags, t]);
                   setTagInput('');
                 }}
               />
@@ -180,9 +258,7 @@ export default function CreateGroupScreen() {
                 disabled={!tagInput.trim() || tags.length >= 10}
                 onPress={() => {
                   const t = tagInput.trim();
-                  if (t && !tags.includes(t) && tags.length < 10) {
-                    setTags([...tags, t]);
-                  }
+                  if (t && !tags.includes(t) && tags.length < 10) setTags([...tags, t]);
                   setTagInput('');
                 }}
               >
@@ -192,10 +268,7 @@ export default function CreateGroupScreen() {
             {tags.length > 0 && (
               <View style={styles.tagsWrap}>
                 {tags.map(t => (
-                  <TouchableOpacity
-                    key={t} style={styles.tagChip}
-                    onPress={() => setTags(tags.filter(x => x !== t))}
-                  >
+                  <TouchableOpacity key={t} style={styles.tagChip} onPress={() => setTags(tags.filter(x => x !== t))}>
                     <Text style={styles.tagChipText}># {t}</Text>
                     <X size={11} color="#16a34a" />
                   </TouchableOpacity>
@@ -204,12 +277,39 @@ export default function CreateGroupScreen() {
             )}
           </View>
 
-          {/* Info card */}
+          {/* ── Admin info card ── */}
           <View style={styles.infoCard}>
-            <Text style={styles.infoTitle}>👑 You'll be the Moderator</Text>
-            <Text style={styles.infoText}>As mod, you can delete messages and ban members who break the rules.</Text>
+            <View style={styles.infoRow}>
+              <View style={styles.infoIconWrap}>
+                <Star size={18} color="#b45309" fill="#fde68a" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoTitle}>👑 You'll be the Admin</Text>
+                <Text style={styles.infoText}>
+                  As the group admin, you control everything — approve posts, remove members, set rules and
+                  keep your community safe and thriving.
+                </Text>
+              </View>
+            </View>
           </View>
 
+          {/* ── Monetization card ── */}
+          <View style={styles.monetCard}>
+            <View style={styles.monetHeader}>
+              <TrendingUp size={20} color="#7c3aed" />
+              <Text style={styles.monetTitle}>Reach 1K Members &amp; Earn 💸</Text>
+            </View>
+            <Text style={styles.monetDesc}>
+              Grow your group to <Text style={styles.monetHighlight}>1,000 members</Text> and unlock
+              monetization. Get paid for the community you build — exclusive badges, revenue sharing and more.
+            </Text>
+            <View style={styles.monetMilestone}>
+              <BadgeDollarSign size={15} color="#7c3aed" />
+              <Text style={styles.monetMilestoneText}>Monetization unlocks at 1,000 members</Text>
+            </View>
+          </View>
+
+          {/* ── Create button ── */}
           <TouchableOpacity
             style={[styles.createBtn, (!name.trim() || loading) && styles.createBtnDisabled]}
             onPress={handleCreate}
@@ -222,6 +322,7 @@ export default function CreateGroupScreen() {
               <Text style={styles.createBtnText}>Create Group</Text>
             )}
           </TouchableOpacity>
+
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -244,24 +345,43 @@ const styles = StyleSheet.create({
 
   form: { padding: 20, gap: 24, paddingBottom: 120 },
 
+  // ── DP Picker ──
+  dpSection: { alignItems: 'center', paddingVertical: 8 },
+  dpCircle: {
+    width: 96, height: 96, borderRadius: 48,
+    overflow: 'hidden', position: 'relative',
+  },
+  dpImage: { width: 96, height: 96, borderRadius: 48 },
+  dpPlaceholder: {
+    width: 96, height: 96, borderRadius: 48,
+    backgroundColor: '#f1f5f9', borderWidth: 2, borderColor: '#e2e8f0',
+    borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center', gap: 4,
+  },
+  dpPlaceholderText: { fontSize: 11, color: '#94a3b8', fontWeight: '600' },
+  dpEditBadge: {
+    position: 'absolute', bottom: 0, right: 0,
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: '#f8fafc',
+  },
+  dpHint: { fontSize: 12, color: '#94a3b8', marginTop: 6, fontWeight: '500' },
+
+  // ── Fields ──
   fieldBlock: { gap: 8 },
   fieldLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fieldLabelText: { fontSize: 14, fontWeight: '700', color: '#334155' },
   optional: { fontWeight: '500', color: '#94a3b8' },
 
   input: {
-    backgroundColor: '#fff',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 15,
-    color: '#0f172a',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    backgroundColor: '#fff', borderRadius: 14,
+    paddingHorizontal: 16, paddingVertical: 14,
+    fontSize: 15, color: '#0f172a',
+    borderWidth: 1, borderColor: '#e2e8f0',
   },
   inputMulti: { height: 100, paddingTop: 14 },
   charCount: { fontSize: 11, color: '#94a3b8', textAlign: 'right' },
 
+  // ── Tags ──
   tagHint: { fontSize: 12, color: '#64748b', marginBottom: 6 },
   tagInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   tagInput: {
@@ -282,35 +402,59 @@ const styles = StyleSheet.create({
   },
   tagChipText: { fontSize: 12, fontWeight: '700', color: '#16a34a' },
 
+  // ── Admin info card ──
   infoCard: {
-    backgroundColor: '#fefce8',
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#fde68a',
-    gap: 4,
+    backgroundColor: '#fefce8', borderRadius: 16, padding: 16,
+    borderWidth: 1, borderColor: '#fde68a',
   },
-  infoTitle: { fontSize: 14, fontWeight: '800', color: '#78350f' },
-  infoText: { fontSize: 13, color: '#92400e', lineHeight: 18 },
+  infoRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  infoIconWrap: {
+    width: 36, height: 36, borderRadius: 10,
+    backgroundColor: '#fde68a', justifyContent: 'center', alignItems: 'center',
+  },
+  infoTitle: { fontSize: 14, fontWeight: '800', color: '#78350f', marginBottom: 4 },
+  infoText: { fontSize: 13, color: '#92400e', lineHeight: 19 },
 
+  // ── Monetization card ──
+  monetCard: {
+    backgroundColor: '#faf5ff', borderRadius: 16, padding: 18,
+    borderWidth: 1, borderColor: '#e9d5ff', gap: 10,
+  },
+  monetHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  monetTitle: { fontSize: 15, fontWeight: '800', color: '#5b21b6' },
+  monetDesc: { fontSize: 13, color: '#6d28d9', lineHeight: 20 },
+  monetHighlight: { fontWeight: '800', color: '#7c3aed' },
+  monetMilestone: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: '#ede9fe', borderRadius: 10,
+    paddingHorizontal: 10, paddingVertical: 6,
+    alignSelf: 'flex-start',
+  },
+  monetMilestoneText: { fontSize: 12, fontWeight: '700', color: '#7c3aed' },
+
+  // ── Create button ──
   createBtn: {
-    backgroundColor: '#0f172a',
-    borderRadius: 16,
-    paddingVertical: 16,
-    alignItems: 'center',
-    shadowColor: '#0f172a',
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 4,
+    backgroundColor: '#0f172a', borderRadius: 16, paddingVertical: 16, alignItems: 'center',
+    shadowColor: '#0f172a', shadowOpacity: 0.2, shadowRadius: 10, elevation: 4,
   },
   createBtnDisabled: { opacity: 0.45 },
   createBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
 
-  // Success screen
-  successScreen: {
-    flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 12,
+  // ── Success screen ──
+  successScreen: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 12 },
+  successIconWrap: { position: 'relative', marginBottom: 8 },
+  successDp: { width: 88, height: 88, borderRadius: 44 },
+  successDpFallback: {
+    width: 88, height: 88, borderRadius: 44,
+    backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
   },
-  successIcon: { marginBottom: 8 },
+  successDpLetter: { color: '#fff', fontSize: 36, fontWeight: '900' },
+  successCheck: {
+    position: 'absolute', bottom: -4, right: -4,
+    width: 32, height: 32, borderRadius: 16,
+    backgroundColor: '#22c55e', justifyContent: 'center', alignItems: 'center',
+    borderWidth: 2, borderColor: '#f8fafc',
+  },
   successTitle: { fontSize: 26, fontWeight: '900', color: '#0f172a', letterSpacing: -0.5 },
   successGroupName: { fontSize: 18, fontWeight: '700', color: '#334155' },
   successSub: { fontSize: 14, color: '#64748b', textAlign: 'center' },
@@ -319,9 +463,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f172a', borderRadius: 20, padding: 20,
     alignItems: 'center', width: '100%', marginTop: 12, gap: 6,
   },
-  inviteLabel: { fontSize: 12, color: 'rgba(255,255,255,0.6)', fontWeight: '700', letterSpacing: 1 },
+  inviteLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: '700', letterSpacing: 2 },
   inviteCode: { fontSize: 28, fontWeight: '900', color: '#fff', letterSpacing: 4 },
-  inviteHint: { fontSize: 12, color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginTop: 4 },
+  inviteHint: { fontSize: 12, color: 'rgba(255,255,255,0.4)', textAlign: 'center', marginTop: 4 },
 
   enterBtn: {
     backgroundColor: '#0f172a', borderRadius: 20,

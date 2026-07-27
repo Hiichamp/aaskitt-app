@@ -328,6 +328,21 @@ export default function GroupChatScreen() {
 
   const renderItem = ({ item }: { item: any }) => {
     const isOwn = item.anonymousId === anonymousId;
+    const isAdminBroadcast = item.isAdminBroadcast || item.anonymousId === 'team_aaskitt';
+
+    // Team Aaskitt broadcast — full-width announcement card
+    if (isAdminBroadcast) {
+      return (
+        <View style={styles.broadcastCard}>
+          <View style={styles.broadcastHeader}>
+            <Text style={styles.broadcastBadge}>📢 Team Aaskitt</Text>
+            <Text style={styles.broadcastTime}>{timeAgo(item.createdAt)}</Text>
+          </View>
+          <Text style={styles.broadcastText}>{item.text}</Text>
+        </View>
+      );
+    }
+
     return (
       <View style={[styles.msgRow, isOwn && styles.msgRowOwn]}>
         {!isOwn && <View style={styles.avatarWrap}><SafeAvatar name={item.nickname} size={30} /></View>}
@@ -398,15 +413,19 @@ export default function GroupChatScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerCenter}>
-          <View style={styles.headerAvatar}>
-            <Text style={styles.headerAvatarText}>{groupInfo?.name?.charAt(0)?.toUpperCase() ?? '?'}</Text>
-          </View>
+          {groupInfo?.dp
+            ? <Image source={{ uri: groupInfo.dp }} style={styles.headerAvatarImg} />
+            : (
+              <View style={styles.headerAvatar}>
+                <Text style={styles.headerAvatarText}>{groupInfo?.name?.charAt(0)?.toUpperCase() ?? '?'}</Text>
+              </View>
+            )
+          }
           <View>
             <Text style={styles.headerTitle} numberOfLines={1}>{groupInfo?.name ?? '...'}</Text>
-            {isMod
-              ? <Text style={styles.modLabel}>👑 Mod · {groupInfo?.members?.length ?? 0} members</Text>
-              : null
-            }
+            <Text style={styles.headerSub}>
+              {groupInfo?.members?.length ?? 0} {groupInfo?.members?.length === 1 ? 'member' : 'members'}
+            </Text>
           </View>
         </View>
 
@@ -470,7 +489,7 @@ export default function GroupChatScreen() {
             data={messages}
             keyExtractor={item => item._id}
             renderItem={renderItem}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, messages.length === 0 && styles.listContentEmpty]}
             ListEmptyComponent={
               <View style={styles.emptyBox}>
                 <Text style={styles.emptyEmoji}>💬</Text>
@@ -582,11 +601,13 @@ const styles = StyleSheet.create({
   },
   headerCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerAvatar: {
-    width: 36, height: 36, borderRadius: 10,
+    width: 36, height: 36, borderRadius: 18,
     backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
   },
+  headerAvatarImg: { width: 36, height: 36, borderRadius: 18 },
   headerAvatarText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   headerTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a', maxWidth: 150 },
+  headerSub: { fontSize: 10, color: '#94a3b8', fontWeight: '600', marginTop: 1 },
   modLabel: { fontSize: 10, color: '#7c3aed', fontWeight: '700' },
 
   headerActions: { flexDirection: 'row', gap: 6 },
@@ -617,7 +638,18 @@ const styles = StyleSheet.create({
 
   // Messages
   listContent: { padding: 14, gap: 10, paddingBottom: 8 },
-  emptyBox: { alignItems: 'center', paddingTop: 80, gap: 10 },
+  listContentEmpty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyBox: { alignItems: 'center', gap: 10 },
+
+  // Team Aaskitt broadcast card
+  broadcastCard: {
+    backgroundColor: '#eff6ff', borderRadius: 16, padding: 14,
+    borderWidth: 1, borderColor: '#bfdbfe', marginHorizontal: 4,
+  },
+  broadcastHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  broadcastBadge: { fontSize: 12, fontWeight: '800', color: '#2563eb' },
+  broadcastTime: { fontSize: 10, color: '#93c5fd' },
+  broadcastText: { fontSize: 14, color: '#1e40af', lineHeight: 20, fontWeight: '500' },
   emptyEmoji: { fontSize: 48 },
   emptyText: { color: '#94a3b8', fontSize: 15, fontWeight: '500' },
 
