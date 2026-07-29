@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   LayoutAnimation, Platform, UIManager, Dimensions,
 } from 'react-native';
-import { MapPin, Send, X } from 'lucide-react-native';
+import { Send, X } from 'lucide-react-native';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -30,8 +30,6 @@ const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) =
   const [expanded, setExpanded] = useState(false);
   const [content, setContent] = useState('');
   const [posting, setPosting] = useState(false);
-  const [selectedLocation, setSelectedLocation] = useState<typeof LOCATIONS[0] | null>(null);
-  const [locationError, setLocationError] = useState(false);
 
   useImperativeHandle(ref, () => ({ expand: handleExpand }));
 
@@ -46,24 +44,19 @@ const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) =
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpanded(false);
     setContent('');
-    setSelectedLocation(null);
-    setLocationError(false);
   };
 
   const handlePost = async () => {
     if (!content.trim()) return;
-    if (!selectedLocation) { setLocationError(true); return; }
-    setLocationError(false);
-    
     setPosting(true);
     try {
       const res = await api.createPost({
         anonymousId,
         nickname,
         content: content.trim(),
-        latitude: location ? location.latitude : selectedLocation.lat,
-        longitude: location ? location.longitude : selectedLocation.lng,
-        locationName: selectedLocation.name,
+        latitude: location?.latitude ?? null,
+        longitude: location?.longitude ?? null,
+        locationName: null,
       });
       onPostCreated(res);
       handleCancel();
@@ -128,49 +121,6 @@ const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) =
       {/* Character count */}
       <Text style={styles.charCount}>{content.length}/1000</Text>
 
-      {/* Divider */}
-      <View style={styles.divider} />
-
-      {/* Location picker */}
-      <View style={styles.locationSection}>
-        <View style={styles.locationHeader}>
-          <MapPin size={14} color={locationError ? '#ef4444' : '#475569'} />
-          <Text style={[styles.locationTitle, locationError && styles.locationTitleError]}>
-            Choose your area <Text style={styles.requiredStar}>*</Text>
-          </Text>
-          {selectedLocation && (
-            <View style={styles.selectedBadge}>
-              <Text style={styles.selectedBadgeText}>✓ {selectedLocation.name}</Text>
-            </View>
-          )}
-        </View>
-
-        {/* 2-column grid of location pills */}
-        <View style={styles.locationGrid}>
-          {LOCATIONS.map((loc) => {
-            const isActive = selectedLocation?.name === loc.name;
-            return (
-              <TouchableOpacity
-                key={loc.name}
-                activeOpacity={0.75}
-                style={[styles.locationPill, { width: PILL_WIDTH }, isActive && styles.locationPillActive]}
-                onPress={() => { setSelectedLocation(loc); setLocationError(false); }}
-              >
-                <MapPin size={11} color={isActive ? '#fff' : '#64748b'} />
-                <Text style={[styles.locationPillText, isActive && styles.locationPillTextActive]} numberOfLines={1}>
-                  {loc.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {locationError && (
-          <View style={styles.errorRow}>
-            <Text style={styles.errorText}>Please select your area before posting.</Text>
-          </View>
-        )}
-      </View>
 
       {/* Footer */}
       <View style={styles.footer}>
