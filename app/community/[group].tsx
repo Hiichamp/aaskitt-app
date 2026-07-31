@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TextInput, Alert,
+  View, Text, StyleSheet, FlatList, TextInput, Alert, ScrollView,
   TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard,
   Animated, Image, ActivityIndicator, Share, ActionSheetIOS, Modal
 } from 'react-native';
