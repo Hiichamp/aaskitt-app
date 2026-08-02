@@ -73,6 +73,196 @@ function RulesPopup({ rules, onDismiss }: { rules: string; onDismiss: () => void
   );
 }
 
+// ─── Edit Group Modal ────────────────────────────────────────────────────────
+function EditGroupModal({
+  groupInfo,
+  onDismiss,
+  onSave,
+  apiUrl,
+  requesterId,
+}: {
+  groupInfo: any;
+  onDismiss: () => void;
+  onSave: (updated: any) => void;
+  apiUrl: string;
+  requesterId: string;
+}) {
+  const [name, setName] = useState(groupInfo?.name || '');
+  const [rules, setRules] = useState(groupInfo?.rules || '');
+  const [tags, setTags] = useState<string[]>(groupInfo?.tags || []);
+  const [tagInput, setTagInput] = useState('');
+  const [dp, setDp] = useState<string | null>(groupInfo?.dp || null);
+  const [dpBase64, setDpBase64] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const pickDP = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Allow photo access to set a group picture.');
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.6,
+      base64: true,
+    });
+    if (!res.canceled && res.assets?.[0]) {
+      setDp(res.assets[0].uri);
+      setDpBase64(res.assets[0].base64 || null);
+    }
+  };
+
+  const addTag = () => {
+    const t = tagInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!t) return;
+    if (tags.length >= 5) {
+      Alert.alert('Max 5 tags', 'You can add up to 5 tags.');
+      return;
+    }
+    if (!tags.includes(t)) setTags([...tags, t]);
+    setTagInput('');
+  };
+
+  const removeTag = (tagToRemove: string) => {
+    setTags(tags.filter(t => t !== tagToRemove));
+  };
+
+  const handleSave = async () => {
+    if (!name.trim()) {
+      Alert.alert('Group Name Required', 'Please enter a name for your group.');
+      return;
+    }
+    setSaving(true);
+    try {
+      let uploadedDpUrl = groupInfo?.dp || null;
+      if (dpBase64) {
+        const res = await fetch(`${apiUrl}/groups/upload-dp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ base64: `data:image/jpeg;base64,${dpBase64}` }),
+        });
+        const data = await res.json();
+        if (data.url) uploadedDpUrl = data.url;
+      }
+
+      const res = await fetch(`${apiUrl}/groups/${groupInfo._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          requesterId,
+          name: name.trim(),
+          rules: rules.trim(),
+          tags,
+          dp: uploadedDpUrl,
+        }),
+      });
+      const data = await res.json();
+      if (data.success && data.group) {
+        onSave(data.group);
+        Alert.alert('Success', 'Group details updated successfully!');
+        onDismiss();
+      } else {
+        Alert.alert('Error', data.error || 'Failed to update group');
+      }
+    } catch {
+      Alert.alert('Error', 'Network error. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onDismiss}>
+      <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalCard}
+        >
+          <View style={styles.rulesHeader}>
+            <Text style={[styles.rulesTitle, { color: '#0f172a' }]}>⚙️ Edit Group</Text>
+            <TouchableOpacity onPress={onDismiss}>
+              <X size={20} color="#64748b" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 10 }}>
+            <View style={{ alignItems: 'center', marginBottom: 16 }}>
+              <TouchableOpacity style={styles.dpPickBtn} onPress={pickDP}>
+                {dp ? (
+                  <Image source={{ uri: dp }} style={styles.dpImg} />
+                ) : (
+                  <View style={styles.dpFallback}>
+                    <Text style={styles.dpFallbackText}>{name.charAt(0).toUpperCase() || '?'}</Text>
+                  </View>
+                )}
+                <View style={styles.dpEditBadge}>
+                  <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>EDIT</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.editLabel}>GROUP NAME</Text>
+            <TextInput
+              style={styles.editInput}
+              value={name}
+              onChangeText={setName}
+              placeholder="e.g. UPSC Aspirants"
+              placeholderTextColor="#94a3b8"
+              maxLength={60}
+            />
+
+            <Text style={styles.editLabel}>RULES / DESCRIPTION</Text>
+            <TextInput
+              style={[styles.editInput, { height: 80, textAlignVertical: 'top' }]}
+              value={rules}
+              onChangeText={setRules}
+              placeholder="Write group rules..."
+              placeholderTextColor="#94a3b8"
+              multiline
+              maxLength={500}
+            />
+
+            <Text style={styles.editLabel}>TOPIC TAGS</Text>
+            <View style={styles.tagInputRow}>
+              <TextInput
+                style={[styles.editInput, { flex: 1, marginBottom: 0 }]}
+                placeholder="e.g. PRELIMS"
+                placeholderTextColor="#94a3b8"
+                value={tagInput}
+                onChangeText={setTagInput}
+                onSubmitEditing={addTag}
+              />
+              <TouchableOpacity style={styles.tagAddBtn} onPress={addTag}>
+                <Text style={styles.tagAddText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+            {tags.length > 0 && (
+              <View style={styles.tagChipsWrap}>
+                {tags.map(t => (
+                  <TouchableOpacity key={t} style={styles.tagChipEdit} onPress={() => removeTag(t)}>
+                    <Text style={styles.tagChipTextEdit}>#{t} ✕</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </ScrollView>
+
+          <View style={styles.editActions}>
+            <TouchableOpacity style={styles.editCancelBtn} onPress={onDismiss}>
+              <Text style={styles.editCancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.editSaveBtn} onPress={handleSave} disabled={saving}>
+              {saving ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.editSaveText}>Save</Text>}
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
+    </Modal>
+  );
+}
+
 // ─── Main Group Chat Screen ────────────────────────────────────────────────────
 export default function GroupChatScreen() {
   const router = useRouter();
@@ -89,6 +279,7 @@ export default function GroupChatScreen() {
   const [replyingTo, setReplyingTo] = useState<any>(null);
   const [chatTarget, setChatTarget] = useState<{ anonymousId: string; nickname: string; postId: string } | null>(null);
   const [showRules, setShowRules] = useState(false);
+  const [showEditGroup, setShowEditGroup] = useState(false);
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isBanned, setIsBanned] = useState(false);
@@ -212,16 +403,24 @@ export default function GroupChatScreen() {
       }
     };
 
+    const onGroupUpdated = (data: { group: any }) => {
+      if (data.group && data.group._id === groupId) {
+        setGroupInfo(data.group);
+      }
+    };
+
     socket.on('newCommunityMessage', onMsg);
     socket.on('communityMessageDeleted', onDelete);
     socket.on('bannedFromGroup', onBanned);
     socket.on('groupDeleted', onGroupDeleted);
+    socket.on('groupUpdated', onGroupUpdated);
 
     return () => {
       socket.off('newCommunityMessage', onMsg);
       socket.off('communityMessageDeleted', onDelete);
       socket.off('bannedFromGroup', onBanned);
       socket.off('groupDeleted', onGroupDeleted);
+      socket.off('groupUpdated', onGroupUpdated);
     };
   }, [socket, groupId]);
 
@@ -412,7 +611,15 @@ export default function GroupChatScreen() {
           <ChevronLeft size={22} color="#0f172a" />
         </TouchableOpacity>
 
-        <View style={styles.headerCenter}>
+        <TouchableOpacity
+          style={styles.headerCenter}
+          activeOpacity={isMod ? 0.7 : 1}
+          onPress={() => {
+            if (isMod) {
+              setShowEditGroup(true);
+            }
+          }}
+        >
           {groupInfo?.dp
             ? <Image source={{ uri: groupInfo.dp }} style={styles.headerAvatarImg} />
             : (
@@ -425,9 +632,10 @@ export default function GroupChatScreen() {
             <Text style={styles.headerTitle} numberOfLines={1}>{groupInfo?.name ?? '...'}</Text>
             <Text style={styles.headerSub}>
               {groupInfo?.members?.length ?? 0} {groupInfo?.members?.length === 1 ? 'member' : 'members'}
+              {isMod ? ' • ✏️ Edit' : ''}
             </Text>
           </View>
-        </View>
+        </TouchableOpacity>
 
         <View style={styles.headerActions}>
           <TouchableOpacity onPress={() => setShowRules(true)} style={styles.headerActionBtn}>
@@ -446,6 +654,17 @@ export default function GroupChatScreen() {
 
       {/* Rules Popup */}
       {showRules && <RulesPopup rules={groupInfo?.rules ?? ''} onDismiss={() => setShowRules(false)} />}
+
+      {/* Edit Group Modal — only for group admin */}
+      {showEditGroup && groupInfo && (
+        <EditGroupModal
+          groupInfo={groupInfo}
+          onDismiss={() => setShowEditGroup(false)}
+          onSave={(updated) => setGroupInfo(updated)}
+          apiUrl={API_URL}
+          requesterId={anonymousId}
+        />
+      )}
 
       {/* Join Gate — shown if user is not a member yet */}
       {!loading && !isMember ? (
@@ -769,4 +988,129 @@ const styles = StyleSheet.create({
     shadowColor: '#0f172a', shadowOpacity: 0.2, shadowRadius: 10, elevation: 4,
   },
   joinBtnText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 20,
+    maxHeight: '85%',
+  },
+  editLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748b',
+    marginBottom: 6,
+    letterSpacing: 0.5,
+  },
+  editInput: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0f172a',
+    marginBottom: 14,
+  },
+  dpPickBtn: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#e2e8f0',
+  },
+  dpImg: {
+    width: '100%',
+    height: '100%',
+  },
+  dpFallback: {
+    flex: 1,
+    backgroundColor: '#0f172a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dpFallbackText: {
+    color: '#fff',
+    fontSize: 28,
+    fontWeight: 'bold',
+  },
+  dpEditBadge: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingVertical: 2,
+    alignItems: 'center',
+  },
+  tagInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  tagAddBtn: {
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  tagAddText: {
+    color: '#fff',
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  tagChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  tagChipEdit: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe',
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  tagChipTextEdit: {
+    color: '#2563eb',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  editActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  editCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+  },
+  editCancelText: {
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  editSaveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#0f172a',
+    alignItems: 'center',
+  },
+  editSaveText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
 });
