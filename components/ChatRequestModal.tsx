@@ -10,15 +10,29 @@ import { api } from '../services/api';
 type Props = {
   visible: boolean;
   onClose: () => void;
-  toPost: { _id: string; nickname: string; anonymousId: string };
+  toPost?: { _id: string; nickname: string; anonymousId: string };
+  targetAnonymousId?: string;
+  targetNickname?: string;
+  postId?: string;
 };
 
-export default function ChatRequestModal({ visible, onClose, toPost }: Props) {
+export default function ChatRequestModal({
+  visible,
+  onClose,
+  toPost,
+  targetAnonymousId,
+  targetNickname,
+  postId,
+}: Props) {
   const { anonymousId, nickname } = useAuth();
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
+
+  const targetNick = toPost?.nickname || targetNickname || 'User';
+  const targetAnonId = toPost?.anonymousId || targetAnonymousId || '';
+  const targetPostId = toPost?._id || postId || 'community';
 
   const handleClose = () => {
     setMessage('');
@@ -35,9 +49,9 @@ export default function ChatRequestModal({ visible, onClose, toPost }: Props) {
       const res = await api.sendChatRequest({
         fromAnonymousId: anonymousId!,
         fromNickname: nickname!,
-        toAnonymousId: toPost.anonymousId,
-        toNickname: toPost.nickname,
-        postId: toPost._id,
+        toAnonymousId: targetAnonId,
+        toNickname: targetNick,
+        postId: targetPostId,
         firstMessage: message.trim(),
       });
 
@@ -74,7 +88,7 @@ export default function ChatRequestModal({ visible, onClose, toPost }: Props) {
             <View>
               <Text style={styles.title}>Send Message Request</Text>
               <Text style={styles.subtitle}>
-                To <Text style={styles.toName}>{toPost.nickname}</Text>
+                To <Text style={styles.toName}>{targetNick}</Text>
               </Text>
             </View>
             <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
@@ -88,7 +102,7 @@ export default function ChatRequestModal({ visible, onClose, toPost }: Props) {
               <Text style={styles.successEmoji}>🎉</Text>
               <Text style={styles.successTitle}>Request Sent!</Text>
               <Text style={styles.successSub}>
-                {toPost.nickname} will see your message and decide to accept or decline.
+                {targetNick} will see your message and decide to accept or decline.
               </Text>
               <TouchableOpacity style={styles.doneBtn} onPress={handleClose}>
                 <Text style={styles.doneBtnText}>Done</Text>
@@ -106,7 +120,7 @@ export default function ChatRequestModal({ visible, onClose, toPost }: Props) {
 
               <TextInput
                 style={styles.input}
-                placeholder={`Hi ${toPost.nickname}! I saw your post...`}
+                placeholder={`Hi ${targetNick}! I saw your message...`}
                 placeholderTextColor="#94a3b8"
                 multiline
                 value={message}
