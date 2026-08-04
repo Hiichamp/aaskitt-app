@@ -60,10 +60,20 @@ export default function CommentThread({ postId, comments, loading, onNewComment,
       <View key={comment._id} style={[styles.commentNode, isReply && styles.replyNode]}>
         <View style={styles.commentHeader}>
           <View style={styles.commentUser}>
-            <View style={styles.commentAvatar}>
-              <SafeAvatar name={comment.nickname || 'A'} size={18} />
-            </View>
-            <Text style={styles.commentName}>{comment.nickname?.toUpperCase()}</Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => onMessageUser && onMessageUser({ anonymousId: comment.anonymousId, nickname: comment.nickname || 'Anonymous' })}
+            >
+              <View style={styles.commentAvatar}>
+                <SafeAvatar name={comment.nickname || 'A'} size={18} />
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => onMessageUser && onMessageUser({ anonymousId: comment.anonymousId, nickname: comment.nickname || 'Anonymous' })}
+            >
+              <Text style={styles.commentName}>{comment.nickname?.toUpperCase()}</Text>
+            </TouchableOpacity>
             <Text style={styles.commentTime}>· {timeAgo(comment.createdAt).toUpperCase()}</Text>
           </View>
         </View>

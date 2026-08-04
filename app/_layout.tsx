@@ -69,10 +69,10 @@ function NotificationHandler() {
       try {
         const data = response.notification.request.content.data as any;
         setTimeout(() => {
-          if (data?.postId) {
-            router.push(`/post/${data.postId}`);
-          } else if (data?.groupId) {
+          if (data?.groupId) {
             router.push(`/community/${data.groupId}`);
+          } else if (data?.postId) {
+            router.push(`/post/${data.postId}`);
           } else if (data?.community) {
             router.push('/community');
           }

@@ -44,15 +44,15 @@ const TYPE_CONFIG = {
   },
   post_created: {
     icon: Megaphone,
-    iconColor: '#f59e0b',
-    bgColor: '#fffbeb',
+    iconColor: '#6366f1',
+    bgColor: '#eef2ff',
     pillLabel: 'NEW POST',
-    pillBg: '#fef3c7',
-    pillText: '#d97706',
-    getMessage: (nick: string) => (
+    pillBg: '#e0e7ff',
+    pillText: '#4338ca',
+    getMessage: (nick: string, text?: string, groupId?: string) => (
       <>
         <Text style={styles.boldText}>{nick}</Text>
-        <Text> created a new post nearby</Text>
+        <Text>{groupId ? `: "${text || 'sent a post'}"` : ' created a new post nearby'}</Text>
       </>
     ),
   },
@@ -116,33 +116,36 @@ const NotifCard = ({ item, onPress }: { item: any; onPress: () => void }) => {
   if (!cfg) return null; // safety guard for unknown types
   const Icon = cfg.icon;
   const isUnread = !item.isRead;
+  const pillLabel = item.groupId ? 'COMMUNITY' : cfg.pillLabel;
+  const pillBg = item.groupId ? '#e0e7ff' : cfg.pillBg;
+  const pillText = item.groupId ? '#4338ca' : cfg.pillText;
 
   return (
     <TouchableOpacity
-      style={[styles.card, isUnread && { borderLeftColor: cfg.iconColor, borderLeftWidth: 3 }]}
+      style={[styles.card, isUnread && { borderLeftColor: item.groupId ? '#6366f1' : cfg.iconColor, borderLeftWidth: 3 }]}
       onPress={onPress}
       activeOpacity={0.75}
     >
       {/* Left: Icon container */}
-      <View style={[styles.iconWrap, { backgroundColor: cfg.bgColor }]}>
-        <Icon size={20} color={cfg.iconColor} strokeWidth={2.2} />
+      <View style={[styles.iconWrap, { backgroundColor: item.groupId ? '#eef2ff' : cfg.bgColor }]}>
+        <Icon size={20} color={item.groupId ? '#6366f1' : cfg.iconColor} strokeWidth={2.2} />
       </View>
 
       {/* Middle: content */}
       <View style={styles.cardBody}>
         {/* Top row: avatar + message + unread dot */}
         <View style={styles.topRow}>
-          <InitialAvatar name={item.senderNickname} color={cfg.iconColor} />
+          <InitialAvatar name={item.senderNickname} color={item.groupId ? '#6366f1' : cfg.iconColor} />
           <Text style={styles.messageText} numberOfLines={2}>
-            {cfg.getMessage(item.senderNickname, item.text)}
+            {cfg.getMessage(item.senderNickname, item.text, item.groupId)}
           </Text>
-          {isUnread && <View style={[styles.unreadDot, { backgroundColor: cfg.iconColor }]} />}
+          {isUnread && <View style={[styles.unreadDot, { backgroundColor: item.groupId ? '#6366f1' : cfg.iconColor }]} />}
         </View>
 
         {/* Bottom row: pill badge + time + chevron */}
         <View style={styles.bottomRow}>
-          <View style={[styles.pill, { backgroundColor: cfg.pillBg }]}>
-            <Text style={[styles.pillText, { color: cfg.pillText }]}>{cfg.pillLabel}</Text>
+          <View style={[styles.pill, { backgroundColor: pillBg }]}>
+            <Text style={[styles.pillText, { color: pillText }]}>{pillLabel}</Text>
           </View>
           <Text style={styles.timeText}>{timeAgo(item.createdAt)}</Text>
           <ChevronRight size={14} color="#cbd5e1" style={{ marginLeft: 'auto' }} />
@@ -261,8 +264,12 @@ export default function NotificationsScreen() {
                   router.push('/chats');
                 } else if (item.type === 'chat_accepted' || item.type === 'new_message') {
                   router.push(`/chat/${item.chatId}`);
-                } else {
+                } else if (item.groupId) {
+                  router.push(`/community/${item.groupId}`);
+                } else if (item.postId) {
                   router.push(`/post/${item.postId}`);
+                } else {
+                  router.push('/community');
                 }
               }}
             />

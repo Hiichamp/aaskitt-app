@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, LayoutAnimation, Platform, UIManager } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, LayoutAnimation, Platform, UIManager, Modal } from 'react-native';
 
 // Enable LayoutAnimation on Android (required to prevent crash)
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -41,6 +41,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   const [isReported, setIsReported] = useState(false);
   const [localCommentsCount, setLocalCommentsCount] = useState(post.commentsCount);
   const [chatTarget, setChatTarget] = useState<{ anonymousId: string, nickname: string, postId: string } | null>(null);
+  const [viewingProfile, setViewingProfile] = useState<{ anonymousId: string, nickname: string } | null>(null);
   const isOwnPost = anonymousId === post.anonymousId;
 
   // Edit state
@@ -192,13 +193,23 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
       <View style={styles.header}>
         {/* Left: Avatar + Info */}
         <View style={styles.userInfo}>
-          <SafeAvatar name={post.nickname || 'A'} size={32} />
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setViewingProfile({ anonymousId: post.anonymousId, nickname: post.nickname || 'Anonymous' })}
+          >
+            <SafeAvatar name={post.nickname || 'A'} size={32} />
+          </TouchableOpacity>
           <View style={styles.userText}>
-            <Text style={styles.nickname} numberOfLines={1}>{post.nickname || 'Anonymous'}</Text>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setViewingProfile({ anonymousId: post.anonymousId, nickname: post.nickname || 'Anonymous' })}
+            >
+              <Text style={styles.nickname} numberOfLines={1}>{post.nickname || 'Anonymous'}</Text>
+            </TouchableOpacity>
             <View style={styles.metaRow}>
               <Text style={styles.meta}>{timeAgo(post.createdAt)}</Text>
               <Text style={styles.metaDot}>·</Text>
-              <Text style={styles.meta}>{calculateDistance(post.location?.coordinates, location)}</Text>
+              <Text style={styles.meta}>{calculateDistance(post.location?.coordinates, location, post.anonymousId === anonymousId, post._id)}</Text>
               {post.locationName ? (
                 <View style={styles.locationBadge}>
                   <MapPin size={9} color="#475569" />
@@ -306,13 +317,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
               });
             }}
             onMessageUser={(user) => {
-              requireName(() => {
-                setChatTarget({
-                  anonymousId: user.anonymousId,
-                  nickname: user.nickname,
-                  postId: post._id
-                });
-              });
+              setViewingProfile(user);
             }}
           />
         </View>
@@ -326,6 +331,43 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
         onClose={() => setChatTarget(null)}
         toPost={{ _id: chatTarget.postId, nickname: chatTarget.nickname, anonymousId: chatTarget.anonymousId }}
       />
+    )}
+
+    {/* Profile Modal — tap on avatar/nickname */}
+    {viewingProfile && (
+      <Modal transparent animationType="slide" visible={!!viewingProfile} onRequestClose={() => setViewingProfile(null)}>
+        <TouchableOpacity style={styles.profileModalBackdrop} activeOpacity={1} onPress={() => setViewingProfile(null)}>
+          <View style={styles.profileModalSheet}>
+            <View style={styles.profileModalHandle} />
+            <SafeAvatar name={viewingProfile.nickname} size={72} />
+            <Text style={styles.profileModalName}>{viewingProfile.nickname}</Text>
+            <Text style={styles.profileModalSub}>Community Member</Text>
+
+            {viewingProfile.anonymousId !== anonymousId && (
+              <TouchableOpacity
+                style={styles.profileModalMsgBtn}
+                onPress={() => {
+                  setViewingProfile(null);
+                  requireName(() =>
+                    setChatTarget({
+                      anonymousId: viewingProfile.anonymousId,
+                      nickname: viewingProfile.nickname,
+                      postId: post._id,
+                    })
+                  );
+                }}
+              >
+                <MessageCircle size={16} color="#fff" />
+                <Text style={styles.profileModalMsgBtnText}>Send Message Request</Text>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity style={styles.profileModalCloseBtn} onPress={() => setViewingProfile(null)}>
+              <Text style={{ fontSize: 14, color: '#64748b', fontWeight: '600' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     )}
     </>
   );
@@ -373,4 +415,12 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: '#e2e8f0',
   },
   msgBtnText: { fontSize: 11, fontWeight: '700', color: '#0f172a' },
+  profileModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  profileModalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 36, alignItems: 'center', gap: 10 },
+  profileModalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 16 },
+  profileModalName: { fontSize: 20, fontWeight: '800', color: '#0f172a', marginTop: 10 },
+  profileModalSub: { fontSize: 13, color: '#94a3b8', fontWeight: '500', marginBottom: 6 },
+  profileModalMsgBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0f172a', paddingHorizontal: 22, paddingVertical: 13, borderRadius: 24, marginTop: 10, width: '100%', justifyContent: 'center' },
+  profileModalMsgBtnText: { fontSize: 15, fontWeight: '800', color: '#fff' },
+  profileModalCloseBtn: { marginTop: 10, paddingVertical: 10 },
 });

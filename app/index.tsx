@@ -28,29 +28,11 @@ export default function HomeFeed() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeCategory, setActiveCategory] = useState('all');
-  const [activeSubCategory, setActiveSubCategory] = useState<string | null>(null);
   const [chatRequestCount, setChatRequestCount] = useState(0);
   const [chatPartnerIds, setChatPartnerIds] = useState<Set<string>>(new Set());
   const flatListRef = useRef<FlatList>(null);
   const composeBoxRef = useRef<{ expand: () => void } | null>(null);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
-
-  const tabs = [
-    { id: 'all', label: 'All' },
-    { id: 'rooms', label: '🏠 Rooms' },
-  ];
-
-  const ROOM_FILTERS = [
-    { id: null,         label: 'All Rooms',       emoji: '🏘' },
-    { id: 'male',       label: 'Male Vacancy',     emoji: '👨' },
-    { id: 'female',     label: 'Female Vacancy',   emoji: '👩' },
-    { id: 'family',     label: 'Family Room',      emoji: '👨‍👩‍👧' },
-    { id: '1bhk',       label: '1 BHK',            emoji: '🛏' },
-    { id: '2bhk',       label: '2 BHK',            emoji: '🛏🛏' },
-    { id: 'penthouse',  label: 'Penthouse',         emoji: '🏙' },
-  ];
-
   const fetchPosts = async () => {
     if (!ready) return;
     setLoading(true);
@@ -58,8 +40,7 @@ export default function HomeFeed() {
       const data = await api.getNearbyPosts(
         location?.latitude,
         location?.longitude,
-        activeCategory,
-        activeCategory === 'rooms' ? activeSubCategory ?? undefined : undefined
+        'all'
       );
       setPosts(data);
     } catch (err) {
@@ -72,7 +53,7 @@ export default function HomeFeed() {
 
   useEffect(() => {
     fetchPosts();
-  }, [ready, location, activeCategory, activeSubCategory]);
+  }, [ready, location]);
 
   useEffect(() => {
     if (!socket) return;
@@ -263,51 +244,7 @@ export default function HomeFeed() {
         </View>
       </View>
 
-      {/* Main Tabs */}
-      <View style={styles.tabsContainer}>
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tabsScroll}
-          data={tabs}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.tab, activeCategory === item.id && styles.activeTab]}
-              onPress={() => {
-                setActiveCategory(item.id);
-                setActiveSubCategory(null);
-              }}
-            >
-              <Text style={[styles.tabText, activeCategory === item.id && styles.activeTabText]}>
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          )}
-        />
-      </View>
 
-      {/* Sub-filters: only visible when Rooms tab is active */}
-      {activeCategory === 'rooms' && (
-        <View style={styles.subFilterContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subFilterScroll}>
-            {ROOM_FILTERS.map((f) => {
-              const isActive = activeSubCategory === f.id;
-              return (
-                <TouchableOpacity
-                  key={String(f.id)}
-                  activeOpacity={0.75}
-                  style={[styles.subFilterChip, isActive && styles.subFilterChipActive]}
-                  onPress={() => setActiveSubCategory(f.id)}
-                >
-                  <Text style={styles.subFilterEmoji}>{f.emoji}</Text>
-                  <Text style={[styles.subFilterText, isActive && styles.subFilterTextActive]}>{f.label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      )}
 
       {loading ? (
         <SkeletonLoader />
@@ -324,12 +261,8 @@ export default function HomeFeed() {
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Text style={styles.emptyEmoji}>👻</Text>
-              <Text style={styles.emptyTitle}>
-                {activeCategory === 'rooms' ? 'No Room posts yet.' : 'The silence is loud here...'}
-              </Text>
-              <Text style={styles.emptySubtitle}>
-                {activeCategory === 'rooms' ? 'Be the first to post about a room!' : 'Be the first to say something nearby.'}
-              </Text>
+              <Text style={styles.emptyTitle}>The silence is loud here...</Text>
+              <Text style={styles.emptySubtitle}>Be the first to say something nearby.</Text>
             </View>
           }
           renderItem={({ item }) => (

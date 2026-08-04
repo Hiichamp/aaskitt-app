@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Plus, Users, ChevronRight, Shield, Tag, X } from 'lucide-react-native';
+import { Plus, Users, ChevronRight, Shield, Tag, X, TrendingUp, Coins } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
 import BottomNavBar from '../../components/BottomNavBar';
@@ -134,10 +134,11 @@ export default function CommunityIndexScreen() {
 
     return (
       <TouchableOpacity
-        activeOpacity={0.8}
+        activeOpacity={0.85}
         style={styles.card}
         onPress={() => handleGroupPress(item)}
       >
+        {/* Left Avatar */}
         {item.dp
           ? <Image source={{ uri: item.dp }} style={styles.cardAvatarImg} />
           : (
@@ -146,39 +147,55 @@ export default function CommunityIndexScreen() {
             </View>
           )
         }
+
+        {/* Middle Body */}
         <View style={styles.cardBody}>
+          {/* Top Title & Status Badge Row */}
           <View style={styles.cardTitleRow}>
             <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
-            {isMod && (
+            {isMod ? (
               <View style={styles.modBadge}>
                 <Shield size={10} color="#7c3aed" />
                 <Text style={styles.modBadgeText}>Mod</Text>
               </View>
-            )}
-            {isMember && !isMod && (
+            ) : isMember ? (
               <View style={styles.memberBadge}>
                 <Text style={styles.memberBadgeText}>Joined</Text>
               </View>
-            )}
+            ) : null}
           </View>
+
+          {/* Description / Rules */}
           {!!item.rules && (
             <Text style={styles.cardRules} numberOfLines={1}>{item.rules}</Text>
           )}
+
+          {/* Tag Pills Row */}
           {item.tags?.length > 0 && (
             <View style={styles.cardTagsRow}>
               {item.tags.slice(0, 3).map((t: string) => (
                 <View key={t} style={styles.cardTag}>
-                  <Text style={styles.cardTagText}># {t}</Text>
+                  <Text style={styles.cardTagText}>{String(t).replace(/^#/, '')}</Text>
                 </View>
               ))}
               {item.tags.length > 3 && (
-                <Text style={styles.cardTagMore}>+{item.tags.length - 3}</Text>
+                <View style={styles.cardTagMorePill}>
+                  <Text style={styles.cardTagMoreText}>+{item.tags.length - 3}</Text>
+                </View>
               )}
             </View>
           )}
-          <Text style={styles.cardBy}>by {item.creatorNickname}</Text>
+
+          {/* Clean Footer Meta Row */}
+          <View style={styles.cardFooterRow}>
+            <Text style={styles.cardMetaText}>
+              👥 {item.members?.length || 1} {item.members?.length === 1 ? 'member' : 'members'}  •  by <Text style={styles.cardMetaAuthor}>{item.creatorNickname || 'Anonymous'}</Text>
+            </Text>
+          </View>
         </View>
-        <ChevronRight size={18} color="#cbd5e1" />
+
+        {/* Right Arrow */}
+        <ChevronRight size={18} color="#94a3b8" />
       </TouchableOpacity>
     );
   };
@@ -224,6 +241,21 @@ export default function CommunityIndexScreen() {
                 <Plus size={16} color="#fff" />
                 <Text style={styles.emptyCreateText}>Create Group</Text>
               </TouchableOpacity>
+            </View>
+          }
+          ListFooterComponent={
+            <View style={styles.monetizationCard}>
+              <View style={styles.monetizationHeader}>
+                <TrendingUp size={20} color="#7e22ce" strokeWidth={2.5} />
+                <Text style={styles.monetizationTitle}>Reach 1K Members & Earn 💸</Text>
+              </View>
+              <Text style={styles.monetizationDesc}>
+                Grow your group to 1,000 members and unlock monetization. Get paid for the community you build — exclusive badges, revenue sharing and more.
+              </Text>
+              <View style={styles.monetizationBadge}>
+                <Coins size={14} color="#7e22ce" />
+                <Text style={styles.monetizationBadgeText}>Monetization unlocks at 1,000 members</Text>
+              </View>
             </View>
           }
         />
@@ -277,40 +309,131 @@ const styles = StyleSheet.create({
   list: { padding: 16, gap: 10, paddingBottom: 120 },
 
   card: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: '#fff', borderRadius: 14, padding: 14, gap: 12,
-    borderWidth: 1, borderColor: '#f1f5f9',
-    shadowColor: '#000', shadowOpacity: 0.03, shadowRadius: 6, elevation: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    padding: 16,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 2,
+    marginBottom: 4,
   },
   cardAvatar: {
-    width: 44, height: 44, borderRadius: 14,
-    backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: '#0f172a',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  cardAvatarImg: { width: 44, height: 44, borderRadius: 14 },
-  cardAvatarText: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  cardBody: { flex: 1, gap: 3 },
-  cardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a', flex: 1 },
-  cardRules: { fontSize: 12, color: '#64748b', fontStyle: 'italic' },
-  cardBy: { fontSize: 11, color: '#94a3b8', fontWeight: '600' },
-
-  cardTagsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 2 },
+  cardAvatarImg: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+  },
+  cardAvatarText: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  cardBody: {
+    flex: 1,
+    gap: 5,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+    flex: 1,
+    letterSpacing: -0.2,
+  },
+  cardRules: {
+    fontSize: 12.5,
+    color: '#64748b',
+    lineHeight: 17,
+  },
+  cardTagsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
   cardTag: {
-    backgroundColor: '#f0fdf4', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2,
-    borderWidth: 1, borderColor: '#bbf7d0',
+    backgroundColor: '#dcfce7',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
   },
-  cardTagText: { fontSize: 10, fontWeight: '700', color: '#16a34a' },
-  cardTagMore: { fontSize: 10, color: '#94a3b8', fontWeight: '600', alignSelf: 'center' },
-
+  cardTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  cardTagMorePill: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  cardTagMoreText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  cardFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  cardMetaText: {
+    fontSize: 11.5,
+    color: '#94a3b8',
+    fontWeight: '500',
+  },
+  cardMetaAuthor: {
+    fontWeight: '700',
+    color: '#64748b',
+  },
   modBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 3,
-    backgroundColor: '#f3e8ff', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#f3e8ff',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  modBadgeText: { fontSize: 10, fontWeight: '800', color: '#7c3aed' },
+  modBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#7c3aed',
+  },
   memberBadge: {
-    backgroundColor: '#f0fdf4', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2,
+    backgroundColor: '#dcfce7',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
-  memberBadgeText: { fontSize: 10, fontWeight: '700', color: '#16a34a' },
+  memberBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#166534',
+  },
 
   emptyBox: { alignItems: 'center', paddingTop: 80, gap: 8 },
   emptyTitle: { fontSize: 18, fontWeight: '800', color: '#334155', marginTop: 8 },
@@ -371,4 +494,56 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', gap: 12,
   },
   joiningText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+
+  // Monetization Card Banner
+  monetizationCard: {
+    backgroundColor: '#fcf5ff',
+    borderRadius: 20,
+    padding: 18,
+    marginTop: 14,
+    marginBottom: 20,
+    borderWidth: 1.5,
+    borderColor: '#f0abfc',
+    shadowColor: '#a855f7',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 2,
+    gap: 10,
+  },
+  monetizationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  monetizationTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#7e22ce',
+    letterSpacing: -0.2,
+  },
+  monetizationDesc: {
+    fontSize: 13,
+    color: '#6b21a8',
+    lineHeight: 19,
+    fontWeight: '500',
+  },
+  monetizationBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f3e8ff',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginTop: 2,
+    borderWidth: 1,
+    borderColor: '#e9d5ff',
+  },
+  monetizationBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7e22ce',
+  },
 });

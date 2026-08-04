@@ -6,20 +6,21 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban } from 'lucide-react-native';
+import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban, MoreHorizontal, MessageSquare, Eye } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
 import { timeAgo } from '../../utils/time';
+import { calculateDistance } from '../../utils/distance';
 import ChatRequestModal from '../../components/ChatRequestModal';
 
 // ─── Safe Avatar ─────────────────────────────────────────────────────────────
-const SafeAvatar = ({ name, size = 32 }: { name: string; size?: number }) => {
+const SafeAvatar = ({ name, size = 42 }: { name: string; size?: number }) => {
   const initials = (name || '?').charAt(0).toUpperCase();
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' }}>
-      <Text style={{ color: '#fff', fontSize: size * 0.4, fontWeight: '800' }}>{initials}</Text>
+      <Text style={{ color: '#ffffff', fontSize: size * 0.42, fontWeight: '800' }}>{initials}</Text>
     </View>
   );
 };
@@ -267,7 +268,7 @@ function EditGroupModal({
 export default function GroupChatScreen() {
   const router = useRouter();
   const { group: groupId } = useLocalSearchParams<{ group: string }>();
-  const { anonymousId, nickname, socket, requireName, expoPushToken } = useAuth();
+  const { anonymousId, nickname, socket, requireName, expoPushToken, location } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [groupInfo, setGroupInfo] = useState<any>(null);
@@ -285,6 +286,15 @@ export default function GroupChatScreen() {
   const [isBanned, setIsBanned] = useState(false);
   const [isMember, setIsMember] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [editingMessage, setEditingMessage] = useState<any>(null);
+  const [expandedMessageId, setExpandedMessageId] = useState<string | null>(null);
+  const [messageComments, setMessageComments] = useState<Record<string, any[]>>({});
+  const [loadingComments, setLoadingComments] = useState<Record<string, boolean>>({});
+  const [commentTexts, setCommentTexts] = useState<Record<string, string>>({});
+  const [submittingComment, setSubmittingComment] = useState<Record<string, boolean>>({});
+  const [replyingToComment, setReplyingToComment] = useState<Record<string, any | null>>({});
+  const [viewingProfile, setViewingProfile] = useState<{ anonymousId: string; nickname: string } | null>(null);
+  const [filterTag, setFilterTag] = useState<string | null>(null);
 
   const flatListRef = useRef<FlatList>(null);
   const isMod = groupInfo?.creatorId === anonymousId;
@@ -315,13 +325,25 @@ export default function GroupChatScreen() {
       }
       if (mRes.ok) {
         setMessages(Array.isArray(mData) ? mData : []);
+        flatListRef.current?.scrollToEnd({ animated: false });
         setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
+        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 300);
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
   }, [groupId, anonymousId]);
 
   useFocusEffect(useCallback(() => { fetchAll(); }, [fetchAll]));
+
+  // Auto scroll to latest on messages update
+  useEffect(() => {
+    if (messages.length > 0) {
+      const t = setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: false });
+      }, 150);
+      return () => clearTimeout(t);
+    }
+  }, [messages.length, groupId]);
 
   // Show rules first time
   useEffect(() => {
@@ -385,8 +407,15 @@ export default function GroupChatScreen() {
       }
     };
     const onDelete = ({ groupId: gId, msgId }: any) => {
-      if (gId?.toString() === groupId?.toString()) {
+      const currentGId = groupId || 'main';
+      if ((gId || 'main')?.toString() === currentGId?.toString()) {
         setMessages(prev => prev.filter(m => m._id !== msgId));
+      }
+    };
+    const onMsgUpdated = ({ groupId: gId, message }: any) => {
+      const currentGId = groupId || 'main';
+      if ((gId || 'main')?.toString() === currentGId?.toString() && message) {
+        setMessages(prev => prev.map(m => m._id === message._id ? { ...m, ...message } : m));
       }
     };
     const onBanned = ({ groupId: gId }: any) => {
@@ -411,6 +440,7 @@ export default function GroupChatScreen() {
 
     socket.on('newCommunityMessage', onMsg);
     socket.on('communityMessageDeleted', onDelete);
+    socket.on('communityMessageUpdated', onMsgUpdated);
     socket.on('bannedFromGroup', onBanned);
     socket.on('groupDeleted', onGroupDeleted);
     socket.on('groupUpdated', onGroupUpdated);
@@ -418,6 +448,7 @@ export default function GroupChatScreen() {
     return () => {
       socket.off('newCommunityMessage', onMsg);
       socket.off('communityMessageDeleted', onDelete);
+      socket.off('communityMessageUpdated', onMsgUpdated);
       socket.off('bannedFromGroup', onBanned);
       socket.off('groupDeleted', onGroupDeleted);
       socket.off('groupUpdated', onGroupUpdated);
@@ -449,10 +480,11 @@ export default function GroupChatScreen() {
     if ((!text.trim() && !selectedImage) || sending) return;
     if (!nickname) { requireName(() => handleSend()); return; }
 
-    if (groupInfo?.tags?.length > 0 && !selectedTag) {
-      Alert.alert('Tag Required', 'Please select a tag before posting.');
+    if (!selectedTag) {
+      Alert.alert('Select a Tag', 'Please select a category tag before posting.');
       return;
     }
+
 
     setSending(true);
     try {
@@ -465,6 +497,9 @@ export default function GroupChatScreen() {
           image: selectedImage || undefined,
           tag: selectedTag || undefined,
           replyTo: replyingTo?._id || undefined,
+          latitude: location?.latitude,
+          longitude: location?.longitude,
+          location: location ? { type: 'Point', coordinates: [location.longitude, location.latitude] } : undefined,
         }),
       });
       setText('');
@@ -482,15 +517,29 @@ export default function GroupChatScreen() {
     Alert.alert('Delete Message', 'Delete this message?', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Delete', style: 'destructive', onPress: async () => {
-          await fetch(`${API_URL}/groups/${groupId}/messages/${msgId}`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ requesterId: anonymousId }),
-          });
-        }
-      }
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await fetch(`${API_URL}/groups/${groupId}/messages/${msgId}`, {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ requesterId: anonymousId, anonymousId }),
+            });
+            if (!res.ok) {
+              const errData = await res.json();
+              Alert.alert('Error', errData.error || 'Failed to delete message');
+            }
+          } catch {
+            Alert.alert('Error', 'Failed to delete message.');
+          }
+        },
+      },
     ]);
+  };
+
+  const handleEditMsg = (item: any) => {
+    setEditingMessage({ ...item });
   };
 
   const handleModBan = (targetId: string, targetNickname: string) => {
@@ -525,89 +574,331 @@ export default function GroupChatScreen() {
     ]);
   };
 
-  const renderItem = ({ item }: { item: any }) => {
+  const openMessageActions = (item: any) => {
     const isOwn = item.anonymousId === anonymousId;
-    const isAdminBroadcast = item.isAdminBroadcast || item.anonymousId === 'team_aaskitt';
-
-    // Team Aaskitt broadcast — full-width announcement card
-    if (isAdminBroadcast) {
-      return (
-        <View style={styles.broadcastCard}>
-          <View style={styles.broadcastHeader}>
-            <Text style={styles.broadcastBadge}>📢 Team Aaskitt</Text>
-            <Text style={styles.broadcastTime}>{timeAgo(item.createdAt)}</Text>
-          </View>
-          <Text style={styles.broadcastText}>{item.text}</Text>
-        </View>
+    if (isOwn) {
+      Alert.alert(
+        'Message Actions',
+        'Manage your message',
+        [
+          { text: '✏️ Edit Message', onPress: () => handleEditMsg(item) },
+          { text: '🗑️ Delete Message', style: 'destructive', onPress: () => handleModDeleteMsg(item._id) },
+          { text: 'Cancel', style: 'cancel' }
+        ]
+      );
+    } else if (isMod) {
+      Alert.alert(
+        'Moderator Actions',
+        `Manage message by ${item.nickname}`,
+        [
+          { text: '🗑️ Delete Message', style: 'destructive', onPress: () => handleModDeleteMsg(item._id) },
+          { text: '🚫 Ban User', style: 'destructive', onPress: () => handleModBan(item.anonymousId, item.nickname) },
+          { text: 'Cancel', style: 'cancel' }
+        ]
+      );
+    } else {
+      Alert.alert(
+        'Message Actions',
+        `Message by ${item.nickname}`,
+        [
+          { text: '🛡️ Report Message', style: 'destructive', onPress: () => Alert.alert('Reported', 'Thank you for keeping the community safe.') },
+          { text: 'Cancel', style: 'cancel' }
+        ]
       );
     }
+  };
+
+  const toggleComments = async (msgId: string) => {
+    if (expandedMessageId === msgId) {
+      setExpandedMessageId(null);
+      return;
+    }
+    setExpandedMessageId(msgId);
+    if (!messageComments[msgId]) {
+      setLoadingComments(prev => ({ ...prev, [msgId]: true }));
+      try {
+        const res = await fetch(`${API_URL}/groups/${groupId || 'main'}/messages/${msgId}/comments`);
+        const data = await res.json();
+        setMessageComments(prev => ({ ...prev, [msgId]: data }));
+      } catch (e) { console.error(e); }
+      finally { setLoadingComments(prev => ({ ...prev, [msgId]: false })); }
+    }
+  };
+
+  const submitComment = async (msgId: string) => {
+    const txt = commentTexts[msgId]?.trim();
+    if (!txt) return;
+    if (!nickname) { requireName(() => submitComment(msgId)); return; }
+    const parentComment = replyingToComment[msgId] || null;
+    setSubmittingComment(prev => ({ ...prev, [msgId]: true }));
+    try {
+      const res = await fetch(`${API_URL}/groups/${groupId || 'main'}/messages/${msgId}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          anonymousId,
+          nickname,
+          text: txt,
+          parentCommentId: parentComment?._id || null,
+        }),
+      });
+      const newComment = await res.json();
+      setMessageComments(prev => {
+        const current = prev[msgId] || [];
+        return { ...prev, [msgId]: [...current, newComment] };
+      });
+      setMessages(prev => prev.map(m => m._id === msgId ? { ...m, commentsCount: (m.commentsCount || 0) + 1 } : m));
+      setCommentTexts(prev => ({ ...prev, [msgId]: '' }));
+      setReplyingToComment(prev => ({ ...prev, [msgId]: null }));
+    } catch (e) { console.error(e); }
+    finally { setSubmittingComment(prev => ({ ...prev, [msgId]: false })); }
+  };
+
+  const renderItem = ({ item }: { item: any }) => {
+    const isOwn = item.anonymousId === anonymousId;
+    const isMain = groupId === 'main' || !groupId;
+    const rawTag = item.tag || (isMain ? 'Community' : (groupInfo?.name || 'Group'));
+    const categoryName = String(rawTag).replace(/^#/, '');
+    const isExpanded = expandedMessageId === item._id;
+    const itemComments = messageComments[item._id] || [];
+    const distText = calculateDistance(item.location?.coordinates, location, isOwn, item._id);
 
     return (
-      <View style={[styles.msgRow, isOwn && styles.msgRowOwn]}>
-        {!isOwn && <View style={styles.avatarWrap}><SafeAvatar name={item.nickname} size={30} /></View>}
-
-        <View style={styles.msgContentCol}>
-          <Text style={[styles.msgNickname, isOwn && { alignSelf: 'flex-end' }]}>{item.nickname}</Text>
-
-          {item.replyTo && (
-            <View style={[styles.replyQuote, isOwn && styles.replyQuoteOwn]}>
-              <Text style={styles.replyQuoteText} numberOfLines={1}>↩ {item.replyTo.nickname}: {item.replyTo.text}</Text>
-            </View>
-          )}
-
-          <View style={[styles.bubble, isOwn ? styles.bubbleOwn : styles.bubbleThem]}>
-            {item.tag ? (
-              <View style={[styles.msgTagRow, isOwn && { justifyContent: 'flex-end' }]}>
-                <View style={[styles.msgTagBubble, isOwn ? styles.msgTagBubbleOwn : styles.msgTagBubbleThem]}>
-                  <Text style={[styles.msgTagBubbleText, isOwn && styles.msgTagBubbleTextOwn]}># {item.tag}</Text>
+      <View style={styles.messageCard}>
+        {/* Top Header Row */}
+        <View style={styles.cardHeaderRow}>
+          <View style={styles.cardAuthorRow}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setViewingProfile({ anonymousId: item.anonymousId, nickname: item.nickname })}
+            >
+              <SafeAvatar name={item.nickname} size={42} />
+            </TouchableOpacity>
+            <View style={styles.cardAuthorTextCol}>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setViewingProfile({ anonymousId: item.anonymousId, nickname: item.nickname })}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={styles.cardAuthorName}>{item.nickname}</Text>
+                  {isOwn && (
+                    <View style={styles.ownBadge}>
+                      <Text style={styles.ownBadgeText}>You</Text>
+                    </View>
+                  )}
                 </View>
+              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.cardTimeText} numberOfLines={1}>
+                  {timeAgo(item.createdAt)}{distText ? ` · ${distText}` : ''}{item.edited ? ' · Edited' : ''}
+                </Text>
               </View>
-            ) : null}
-            {item.image ? <Image source={{ uri: item.image }} style={styles.msgImage} resizeMode="cover" /> : null}
-            {item.text ? <Text style={[styles.bubbleText, isOwn && styles.bubbleTextOwn]}>{item.text}</Text> : null}
+            </View>
           </View>
 
-          <View style={[styles.msgMeta, isOwn && { justifyContent: 'flex-end' }]}>
-            <Text style={styles.msgTime}>{timeAgo(item.createdAt)}</Text>
-            {!isOwn && (
-              <>
-                <TouchableOpacity onPress={() => setReplyingTo(item)}>
-                  <Text style={styles.metaAction}>Reply</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => {
-                  requireName(() => setChatTarget({ anonymousId: item.anonymousId, nickname: item.nickname, postId: 'community' }));
-                }}>
-                  <Text style={styles.metaAction}>Message</Text>
-                </TouchableOpacity>
-                {isMod && (
-                  <>
-                    <TouchableOpacity onPress={() => handleModDeleteMsg(item._id)}>
-                      <Trash2 size={12} color="#ef4444" />
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => handleModBan(item.anonymousId, item.nickname)}>
-                      <Ban size={12} color="#f97316" />
-                    </TouchableOpacity>
-                  </>
-                )}
-              </>
-            )}
-            {isOwn && isMod && (
-              <TouchableOpacity onPress={() => handleModDeleteMsg(item._id)}>
-                <Trash2 size={12} color="#ef4444" />
-              </TouchableOpacity>
-            )}
+          {/* Top Right: Tag Badge + 3-Dot Menu */}
+          <View style={styles.cardHeaderRight}>
+            <View style={styles.tagPillBadge}>
+              <Text style={styles.tagPillText}>{categoryName}</Text>
+            </View>
+            <TouchableOpacity onPress={() => openMessageActions(item)} hitSlop={10} style={{ marginLeft: 6, padding: 4 }}>
+              <MoreHorizontal size={18} color="#64748b" />
+            </TouchableOpacity>
           </View>
         </View>
-        {isOwn && <View style={{ width: 30 }} />}
+
+        {/* Reply Quote Block */}
+        {item.replyTo && (
+          <View style={styles.replyQuoteBoxCard}>
+            <Text style={styles.replyQuoteAuthorCard}>↩ Reply to {item.replyTo.nickname}:</Text>
+            <Text style={styles.replyQuoteContentCard} numberOfLines={2}>{item.replyTo.text}</Text>
+          </View>
+        )}
+
+        {/* Message Image */}
+        {item.image ? (
+          <Image source={{ uri: item.image }} style={styles.cardImage} resizeMode="cover" />
+        ) : null}
+
+        {/* Message Text */}
+        {item.text ? (
+          <Text style={styles.cardBodyText}>{item.text}</Text>
+        ) : null}
+
+        {/* Footer Actions Row */}
+        <View style={styles.cardFooterRow}>
+          <View style={styles.cardFooterLeft}>
+            {/* Comment Toggle Button */}
+            <TouchableOpacity style={[styles.statPillBtn, isExpanded && { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]} onPress={() => toggleComments(item._id)}>
+              <MessageSquare size={13} color={isExpanded ? '#2563eb' : '#64748b'} />
+              <Text style={[styles.statPillText, isExpanded && { color: '#2563eb' }]}>{item.commentsCount || 0}</Text>
+            </TouchableOpacity>
+            {/* Views */}
+            <View style={styles.statPillBtn}>
+              <Eye size={13} color="#64748b" />
+              <Text style={styles.statPillText}>{item.views || 0}</Text>
+            </View>
+          </View>
+
+          {!isOwn ? (
+            <TouchableOpacity
+              style={styles.messagePillBtn}
+              onPress={() => {
+                requireName(() =>
+                  setChatTarget({
+                    anonymousId: item.anonymousId,
+                    nickname: item.nickname,
+                    postId: isMain ? 'community' : groupId,
+                  })
+                );
+              }}
+            >
+              <MessageSquare size={14} color="#0f172a" />
+              <Text style={styles.messagePillText}>Message</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {/* ── Inline Comment Thread (like PostCard) ── */}
+        {isExpanded && (() => {
+          // Build tree: roots + replies
+          const commentMap: Record<string, any> = {};
+          itemComments.forEach((c: any) => { commentMap[c._id] = { ...c, replies: [] }; });
+          const roots: any[] = [];
+          itemComments.forEach((c: any) => {
+            if (c.parentComment && commentMap[c.parentComment]) {
+              commentMap[c.parentComment].replies.push(commentMap[c._id]);
+            } else {
+              roots.push(commentMap[c._id]);
+            }
+          });
+
+          const renderComment = (c: any, isReply = false) => (
+            <View key={c._id} style={[styles.commentNode, isReply && styles.commentReplyNode]}>
+              {/* Avatar (tappable → profile) */}
+              <TouchableOpacity
+                onPress={() => setViewingProfile({ anonymousId: c.anonymousId, nickname: c.nickname })}
+                activeOpacity={0.8}
+              >
+                <SafeAvatar name={c.nickname || 'A'} size={isReply ? 22 : 28} />
+              </TouchableOpacity>
+
+              <View style={{ marginLeft: 8, flex: 1 }}>
+                {/* Name (tappable → profile) + time */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <TouchableOpacity onPress={() => setViewingProfile({ anonymousId: c.anonymousId, nickname: c.nickname })}>
+                    <Text style={styles.commentName}>{c.nickname}</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.commentTime}>{timeAgo(c.createdAt)}</Text>
+                </View>
+                {/* Comment text */}
+                <Text style={styles.commentText}>{c.text}</Text>
+                {/* Reply button (below the comment, indented) */}
+                {!isReply && (
+                  <TouchableOpacity
+                    style={styles.commentReplyBtn}
+                    onPress={() => {
+                      setReplyingToComment(prev => ({ ...prev, [item._id]: c }));
+                      setCommentTexts(prev => ({ ...prev, [item._id]: `@${c.nickname} ` }));
+                    }}
+                  >
+                    <Text style={styles.commentReplyBtnText}>Reply</Text>
+                  </TouchableOpacity>
+                )}
+                {/* Nested replies */}
+                {c.replies && c.replies.length > 0 && (
+                  <View style={styles.nestedRepliesContainer}>
+                    {c.replies.map((r: any) => renderComment(r, true))}
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+
+          return (
+            <View style={styles.commentSection}>
+              {loadingComments[item._id] ? (
+                <ActivityIndicator size="small" color="#0f172a" style={{ marginVertical: 10 }} />
+              ) : (
+                <>
+                  {roots.length > 0
+                    ? roots.map(c => renderComment(c))
+                    : <Text style={{ fontSize: 12, color: '#94a3b8', textAlign: 'center', marginVertical: 10 }}>No comments yet. Be the first!</Text>
+                  }
+
+                  {/* Reply-to banner */}
+                  {replyingToComment[item._id] && (
+                    <View style={styles.replyingToBanner}>
+                      <CornerDownLeft size={12} color="#2563eb" />
+                      <Text style={styles.replyingToBannerText} numberOfLines={1}>
+                        Replying to <Text style={{ fontWeight: '800' }}>@{replyingToComment[item._id].nickname}</Text>
+                      </Text>
+                      <TouchableOpacity onPress={() => {
+                        setReplyingToComment(prev => ({ ...prev, [item._id]: null }));
+                        setCommentTexts(prev => ({ ...prev, [item._id]: '' }));
+                      }}>
+                        <X size={13} color="#64748b" />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* Comment Input */}
+                  <View style={styles.commentInputRow}>
+                    <SafeAvatar name={nickname || '?'} size={28} />
+                    <View style={styles.commentInputCapsule}>
+                      <TextInput
+                        style={styles.commentInput}
+                        placeholder={replyingToComment[item._id] ? `Reply to @${replyingToComment[item._id].nickname}...` : 'Add a comment...'}
+                        placeholderTextColor="#94a3b8"
+                        value={commentTexts[item._id] || ''}
+                        onChangeText={v => setCommentTexts(prev => ({ ...prev, [item._id]: v }))}
+                        onFocus={() => { if (!nickname) requireName(() => {}); }}
+                        returnKeyType="send"
+                        onSubmitEditing={() => submitComment(item._id)}
+                        blurOnSubmit={false}
+                      />
+                    </View>
+                    <TouchableOpacity
+                      style={[styles.commentSendBtn, (!commentTexts[item._id]?.trim() || submittingComment[item._id]) && { opacity: 0.4 }]}
+                      onPress={() => submitComment(item._id)}
+                      disabled={!commentTexts[item._id]?.trim() || submittingComment[item._id]}
+                    >
+                      {submittingComment[item._id]
+                        ? <ActivityIndicator size="small" color="#fff" />
+                        : <Send size={14} color="#fff" />
+                      }
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+            </View>
+          );
+        })()}
       </View>
     );
   };
+
+  // Filter messages by selected top tag filter
+  const filteredMessages = messages.filter((m) => {
+    if (!filterTag) return true;
+    if (!m.tag) return false;
+    const cleanMTag = String(m.tag).replace(/^#/, '').trim().toLowerCase();
+    const cleanFTag = String(filterTag).replace(/^#/, '').trim().toLowerCase();
+    return cleanMTag === cleanFTag;
+  });
 
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace('/community');
+          }}
+          style={styles.backBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
           <ChevronLeft size={22} color="#0f172a" />
         </TouchableOpacity>
 
@@ -662,7 +953,7 @@ export default function GroupChatScreen() {
           onDismiss={() => setShowEditGroup(false)}
           onSave={(updated) => setGroupInfo(updated)}
           apiUrl={API_URL}
-          requesterId={anonymousId}
+          requesterId={anonymousId ?? ''}
         />
       )}
 
@@ -695,28 +986,69 @@ export default function GroupChatScreen() {
         </View>
       ) : (
       /* Chat */
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-      >
-        {loading ? (
-          <View style={styles.center}><ActivityIndicator size="large" color="#0f172a" /></View>
-        ) : (
-          <FlatList
-            ref={flatListRef}
-            data={messages}
-            keyExtractor={item => item._id}
-            renderItem={renderItem}
-            contentContainerStyle={[styles.listContent, messages.length === 0 && styles.listContentEmpty]}
-            ListEmptyComponent={
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyEmoji}>💬</Text>
-                <Text style={styles.emptyText}>No messages yet. Start the conversation!</Text>
-              </View>
-            }
-          />
-        )}
+      <View style={{ flex: 1 }}>
+        {/* Top Tag Filter Bar */}
+        <View style={styles.topFilterBar}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topFilterScroll}>
+            <TouchableOpacity
+              style={[styles.topFilterPill, filterTag === null && styles.topFilterPillActive]}
+              onPress={() => setFilterTag(null)}
+            >
+              <Text style={[styles.topFilterPillText, filterTag === null && styles.topFilterPillTextActive]}>
+                All
+              </Text>
+            </TouchableOpacity>
+
+            {(groupInfo?.tags && groupInfo.tags.length > 0
+              ? groupInfo.tags
+              : ['Need Flatmate', 'Looking to Share', 'Looking for Job', 'Room Available', 'General']
+            ).map((t: string) => {
+              const cleanTag = String(t).replace(/^#/, '');
+              const isActive = filterTag?.toLowerCase() === cleanTag.toLowerCase();
+              return (
+                <TouchableOpacity
+                  key={t}
+                  style={[styles.topFilterPill, isActive && styles.topFilterPillActive]}
+                  onPress={() => setFilterTag(isActive ? null : cleanTag)}
+                >
+                  <Text style={[styles.topFilterPillText, isActive && styles.topFilterPillTextActive]}>
+                    {cleanTag}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'android' ? 85 : 90}
+        >
+          {loading ? (
+            <View style={styles.center}><ActivityIndicator size="large" color="#0f172a" /></View>
+          ) : (
+            <FlatList
+              ref={flatListRef}
+              data={filteredMessages}
+              keyExtractor={item => item._id}
+              renderItem={renderItem}
+              contentContainerStyle={[styles.listContent, filteredMessages.length === 0 && styles.listContentEmpty]}
+              onContentSizeChange={() => {
+                if (filteredMessages.length > 0) {
+                  flatListRef.current?.scrollToEnd({ animated: false });
+                }
+              }}
+              ListEmptyComponent={
+                <View style={styles.emptyBox}>
+                  <Text style={styles.emptyEmoji}>{filterTag ? '🔍' : '💬'}</Text>
+                  <Text style={styles.emptyText}>
+                    {filterTag ? `No posts with #${filterTag} tag.` : 'No messages yet. Start the conversation!'}
+                  </Text>
+                </View>
+              }
+            />
+          )}
 
         {/* Input */}
         {isBanned ? (
@@ -724,71 +1056,100 @@ export default function GroupChatScreen() {
             <Ban size={16} color="#ef4444" />
             <Text style={styles.bannedText}>You've been banned from this group.</Text>
           </View>
-        ) : (
-          <View style={[styles.inputContainer, { paddingBottom: isKeyboardVisible ? 10 : Math.max(insets.bottom + 90, 100) }]}>
-            {replyingTo && (
-              <View style={styles.replyBanner}>
-                <CornerDownLeft size={13} color="#64748b" />
-                <Text style={styles.replyBannerText} numberOfLines={1}>
-                  Replying to <Text style={{ fontWeight: '800' }}>{replyingTo.nickname}</Text>: {replyingTo.text}
-                </Text>
-                <TouchableOpacity onPress={() => setReplyingTo(null)}><X size={14} color="#ef4444" /></TouchableOpacity>
-              </View>
-            )}
-
-            {selectedImage && (
-              <View style={styles.imagePreviewRow}>
-                <Image source={{ uri: selectedImage }} style={styles.imagePreview} />
-                <TouchableOpacity onPress={() => setSelectedImage(null)} style={styles.imageRemove}>
-                  <X size={14} color="#fff" />
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Tag Selector */}
-            {groupInfo?.tags && groupInfo.tags.length > 0 && (
-              <View style={{ marginBottom: 8 }}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tagSelectorScroll}>
-                  {groupInfo.tags.map((t: string) => {
-                    const isActive = selectedTag === t;
-                    return (
-                      <TouchableOpacity
-                        key={t}
-                        style={[styles.tagChipInput, isActive && styles.tagChipInputActive]}
-                        onPress={() => setSelectedTag(isActive ? null : t)}
-                      >
-                        <Text style={[styles.tagChipText, isActive && styles.tagChipTextActive]}># {t}</Text>
+        ) : !expandedMessageId ? (
+          <View style={[styles.composeOuterBox, { paddingBottom: isKeyboardVisible ? 6 : Math.max(insets.bottom, 10) }]}>
+            {/* Main Row: Left White Card + Right Send Button */}
+            <View style={styles.composeRowLayout}>
+              {/* White Card Box */}
+              <View style={styles.composerWhiteCard}>
+                {/* Top Input & Close/Photo Button Row */}
+                <View style={styles.composerInputRowTop}>
+                  <TextInput
+                    style={styles.composerCardInput}
+                    placeholder="Type a message"
+                    placeholderTextColor="#94a3b8"
+                    value={text}
+                    onChangeText={setText}
+                    multiline
+                    maxLength={500}
+                  />
+                  
+                  {/* Photo & Clear Action Buttons in Top Right */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity onPress={pickImage} style={styles.composerIconCircleBtn} hitSlop={6}>
+                      <ImageIcon size={16} color={selectedImage ? "#2563eb" : "#94a3b8"} />
+                    </TouchableOpacity>
+                    {text.length > 0 && (
+                      <TouchableOpacity onPress={() => setText('')} style={styles.composerIconCircleBtn}>
+                        <X size={16} color="#94a3b8" />
                       </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
+                    )}
+                  </View>
+                </View>
 
-            <View style={styles.inputBar}>
-              <TouchableOpacity onPress={pickImage} style={styles.imgBtn}>
-                <ImageIcon size={20} color="#64748b" />
-              </TouchableOpacity>
-              <TextInput
-                style={styles.input}
-                placeholder="Type a message..."
-                placeholderTextColor="#94a3b8"
-                value={text}
-                onChangeText={setText}
-                multiline
-                maxLength={500}
-              />
+                {/* Reply Banner */}
+                {replyingTo && (
+                  <View style={styles.replyBannerSleek}>
+                    <CornerDownLeft size={14} color="#3b82f6" />
+                    <Text style={styles.replyBannerTextSleek} numberOfLines={1}>
+                      Replying to <Text style={{ fontWeight: '800' }}>{replyingTo.nickname}</Text>: {replyingTo.text}
+                    </Text>
+                    <TouchableOpacity onPress={() => setReplyingTo(null)} style={styles.bannerCloseBtn}>
+                      <X size={14} color="#64748b" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Image Preview Banner */}
+                {selectedImage && (
+                  <View style={styles.imagePreviewSleekBox}>
+                    <Image source={{ uri: selectedImage }} style={styles.imagePreviewSleek} />
+                    <TouchableOpacity onPress={() => setSelectedImage(null)} style={styles.imageRemoveSleek}>
+                      <X size={14} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Bottom Row inside card: Tag ScrollView */}
+                <View style={styles.composerCardTagRow}>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+                    {(groupInfo?.tags && groupInfo.tags.length > 0
+                      ? groupInfo.tags
+                      : ['Need Flatmate', 'Looking to Share', 'Looking for Job', 'Room Available', 'General']
+                    ).map((t: string) => {
+                      const isActive = selectedTag === t;
+                      return (
+                        <TouchableOpacity
+                          key={t}
+                          style={[styles.tagPillCard, isActive && styles.tagPillCardActive]}
+                          onPress={() => setSelectedTag(isActive ? null : t)}
+                        >
+                          <Text style={[styles.tagPillCardText, isActive && styles.tagPillCardTextActive]}>
+                            {String(t).replace(/^#/, '')}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              </View>
+
+              {/* Right Standalone Circular Send Button */}
               <TouchableOpacity
-                style={[styles.sendBtn, ((!text.trim() && !selectedImage) || sending) && styles.sendBtnDisabled]}
+                style={[
+                  styles.sendCircleBtn,
+                  ((!text.trim() && !selectedImage) || sending) && styles.sendCircleBtnDisabled,
+                ]}
                 onPress={handleSend}
                 disabled={(!text.trim() && !selectedImage) || sending}
               >
-                {sending ? <ActivityIndicator size="small" color="#fff" /> : <Send size={16} color="#fff" />}
+                {sending ? <ActivityIndicator size="small" color="#fff" /> : <Send size={18} color="#fff" />}
               </TouchableOpacity>
             </View>
           </View>
-        )}
+        ) : null}
       </KeyboardAvoidingView>
+      </View>
       )}
 
       {chatTarget && (
@@ -799,6 +1160,115 @@ export default function GroupChatScreen() {
           postId={chatTarget.postId}
           onClose={() => setChatTarget(null)}
         />
+      )}
+      {/* Profile Modal — tap on avatar/nickname in comments */}
+      {viewingProfile && (
+        <Modal transparent animationType="slide" visible={!!viewingProfile} onRequestClose={() => setViewingProfile(null)}>
+          <TouchableOpacity style={styles.profileModalBackdrop} activeOpacity={1} onPress={() => setViewingProfile(null)}>
+            <View style={styles.profileModalSheet}>
+              {/* Handle */}
+              <View style={styles.profileModalHandle} />
+              {/* Avatar */}
+              <SafeAvatar name={viewingProfile.nickname} size={72} />
+              <Text style={styles.profileModalName}>{viewingProfile.nickname}</Text>
+              <Text style={styles.profileModalSub}>Community Member</Text>
+
+              {viewingProfile.anonymousId !== anonymousId && (
+                <TouchableOpacity
+                  style={styles.profileModalMsgBtn}
+                  onPress={() => {
+                    setViewingProfile(null);
+                    requireName(() =>
+                      setChatTarget({
+                        anonymousId: viewingProfile.anonymousId,
+                        nickname: viewingProfile.nickname,
+                        postId: groupId || 'community',
+                      })
+                    );
+                  }}
+                >
+                  <MessageSquare size={16} color="#fff" />
+                  <Text style={styles.profileModalMsgBtnText}>Send Message Request</Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity style={styles.profileModalCloseBtn} onPress={() => setViewingProfile(null)}>
+                <Text style={{ fontSize: 14, color: '#64748b', fontWeight: '600' }}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </Modal>
+      )}
+
+      {/* Edit Message Modal */}
+      {editingMessage && (
+        <Modal transparent animationType="fade" visible={!!editingMessage} onRequestClose={() => setEditingMessage(null)}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.modalBackdrop}>
+            <View style={styles.modalCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>✏️ Edit Message</Text>
+                <TouchableOpacity onPress={() => setEditingMessage(null)}>
+                  <X size={20} color="#64748b" />
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={[styles.editInput, { minHeight: 80, textAlignVertical: 'top' }]}
+                value={editingMessage.text}
+                onChangeText={(val) => setEditingMessage({ ...editingMessage, text: val })}
+                multiline
+                placeholder="Edit your message text..."
+                placeholderTextColor="#94a3b8"
+              />
+              <Text style={styles.editLabel}>SELECT CATEGORY / TAG</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16 }}>
+                {(groupInfo?.tags && groupInfo.tags.length > 0
+                  ? groupInfo.tags
+                  : ['Need Flatmate', 'Looking to Share', 'Looking for Job', 'Room Available', 'General']
+                ).map((t: string) => {
+                  const isActive = editingMessage.tag === t;
+                  return (
+                    <TouchableOpacity
+                      key={t}
+                      style={[styles.tagChipInput, isActive && styles.tagChipInputActive]}
+                      onPress={() => setEditingMessage({ ...editingMessage, tag: isActive ? null : t })}
+                    >
+                      <Text style={[styles.tagChipText, isActive && styles.tagChipTextActive]}>{t}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+              <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
+                <TouchableOpacity
+                  style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: '#f1f5f9' }}
+                  onPress={() => setEditingMessage(null)}
+                >
+                  <Text style={{ fontWeight: '700', color: '#64748b' }}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={{ paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, backgroundColor: '#0f172a' }}
+                  onPress={async () => {
+                    const newText = editingMessage.text || '';
+                    const newTag = editingMessage.tag || null;
+                    const targetId = editingMessage._id;
+                    setMessages(prev => prev.map(m => m._id === targetId ? { ...m, text: newText, tag: newTag, edited: true } : m));
+                    setEditingMessage(null);
+                    try {
+                      await fetch(`${API_URL}/groups/${groupId || 'main'}/messages/${targetId}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ requesterId: anonymousId, text: newText, tag: newTag }),
+                      });
+                    } catch (err) {
+                      console.error('Edit save error:', err);
+                    }
+                  }}
+                >
+                  <Text style={{ fontWeight: '700', color: '#fff' }}>Save Changes</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
       )}
     </SafeAreaView>
   );
@@ -901,6 +1371,376 @@ const styles = StyleSheet.create({
   msgTime: { fontSize: 10, color: '#94a3b8', fontWeight: '600' },
   metaAction: { fontSize: 11, fontWeight: '700', color: '#64748b' },
 
+  // Top Tag Filter Bar
+  topFilterBar: {
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingVertical: 10,
+  },
+  topFilterScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+    alignItems: 'center',
+  },
+  topFilterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  topFilterPillActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a',
+  },
+  topFilterPillText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  topFilterPillTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+
+  // Card layout for messages (Community & Group Feed)
+  messageCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  cardAuthorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  cardAuthorTextCol: {
+    marginLeft: 12,
+    flex: 1,
+  },
+  cardAuthorName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  cardTimeText: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  ownBadge: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginLeft: 6,
+  },
+  ownBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+  cardHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tagPillBadge: {
+    backgroundColor: '#dcfce7',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+  },
+  tagPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  modActionBtn: {
+    padding: 4,
+  },
+  cardImage: {
+    width: '100%',
+    height: 200,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  cardBodyText: {
+    fontSize: 14.5,
+    lineHeight: 22,
+    color: '#1e293b',
+    marginBottom: 14,
+  },
+  cardFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+  },
+  cardFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  statPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  statPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  replyPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  replyPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  messagePillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  messagePillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  yourPostPill: {
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#f1f5f9',
+  },
+  yourPostPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#94a3b8',
+  },
+  replyQuoteBoxCard: {
+    backgroundColor: '#f8fafc',
+    borderLeftWidth: 3,
+    borderLeftColor: '#3b82f6',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginBottom: 10,
+  },
+  replyQuoteAuthorCard: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 2,
+  },
+  replyQuoteContentCard: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+
+  // Comment Thread (inline like PostCard)
+  commentSection: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  commentNode: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 14,
+  },
+  commentHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  commentName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1e293b',
+  },
+  commentTime: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontWeight: '500',
+  },
+  commentText: {
+    fontSize: 14,
+    color: '#334155',
+    lineHeight: 20,
+    marginTop: 2,
+  },
+  commentInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  commentInputCapsule: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 14,
+    minHeight: 38,
+    justifyContent: 'center',
+  },
+  commentInput: {
+    fontSize: 14,
+    color: '#0f172a',
+    paddingVertical: 6,
+  },
+  commentSendBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#0f172a',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  commentReplyNode: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: 8,
+    marginLeft: 36,
+    paddingLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftColor: '#e2e8f0',
+  },
+  commentReplyBtn: {
+    marginTop: 4,
+    alignSelf: 'flex-start',
+  },
+  commentReplyBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  nestedRepliesContainer: {
+    marginTop: 8,
+  },
+  replyingToBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  replyingToBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#1e40af',
+    fontWeight: '600',
+  },
+
+  // Profile Modal
+  profileModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  profileModalSheet: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    paddingBottom: 36,
+    alignItems: 'center',
+    gap: 10,
+  },
+  profileModalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#e2e8f0',
+    marginBottom: 16,
+  },
+  profileModalName: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 10,
+  },
+  profileModalSub: {
+    fontSize: 13,
+    color: '#94a3b8',
+    fontWeight: '500',
+    marginBottom: 6,
+  },
+  profileModalMsgBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#0f172a',
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 24,
+    marginTop: 10,
+    width: '100%',
+    justifyContent: 'center',
+  },
+  profileModalMsgBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  profileModalCloseBtn: {
+    marginTop: 10,
+    paddingVertical: 10,
+  },
+
+
   // Input
   inputContainer: {
     backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f1f5f9',
@@ -963,6 +1803,197 @@ const styles = StyleSheet.create({
     backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
   },
   sendBtnDisabled: { opacity: 0.4 },
+
+  // ONE-MODE SLEEK COMPOSER BAR (Modern & Premium Layout)
+  // Modern Screenshot-Match Composer Layout
+  composeOuterBox: {
+    backgroundColor: '#f8fafc',
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 8,
+    paddingHorizontal: 12,
+  },
+  composeRowLayout: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+  },
+  composerWhiteCard: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderRadius: 22,
+    padding: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  composerInputRowTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  composerCardInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#0f172a',
+    minHeight: 36,
+    maxHeight: 85,
+    textAlignVertical: 'top',
+    paddingTop: 2,
+    paddingBottom: 2,
+  },
+  composerIconCircleBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  composerCardTagRow: {
+    marginTop: 6,
+  },
+  tagPillCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  tagPillCardActive: {
+    backgroundColor: '#10b981',
+    borderColor: '#10b981',
+  },
+  tagPillCardText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  tagPillCardTextActive: {
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  sendCircleBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#0f172a',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 2,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  sendCircleBtnDisabled: {
+    backgroundColor: '#cbd5e1',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  replyBannerSleek: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#eff6ff',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#3b82f6',
+  },
+  replyBannerTextSleek: {
+    flex: 1,
+    fontSize: 12,
+    color: '#1e293b',
+  },
+  bannerCloseBtn: {
+    padding: 2,
+  },
+  imagePreviewSleekBox: {
+    position: 'relative',
+    marginBottom: 8,
+    alignSelf: 'flex-start',
+  },
+  imagePreviewSleek: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  imageRemoveSleek: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: '#ef4444',
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  unifiedComposerBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 26,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    minHeight: 48,
+    maxHeight: 110,
+  },
+  photoActionBtnInner: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 4,
+  },
+  sleekInputText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#0f172a',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    textAlignVertical: 'center',
+  },
+  inputClearBtn: {
+    padding: 4,
+    marginLeft: 4,
+  },
+  sleekSendBtnInner: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#0f172a',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  sleekSendBtnDisabled: {
+    backgroundColor: '#cbd5e1',
+    shadowOpacity: 0,
+    elevation: 0,
+  },
   joinScreen: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
     padding: 28, gap: 12,
