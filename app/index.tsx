@@ -133,8 +133,8 @@ export default function HomeFeed() {
 
   const viewedPosts = useRef(new Set());
   const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 50,
-    minimumViewTime: 1000,
+    itemVisiblePercentThreshold: 30,
+    minimumViewTime: 100,
   }).current;
 
   const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
@@ -167,6 +167,10 @@ export default function HomeFeed() {
   useEffect(() => {
     fetchUnreadCount();
   }, [anonymousId]);
+
+  useFocusEffect(useCallback(() => {
+    viewedPosts.current.clear();
+  }, []));
 
   // Listen to socket to update badge real-time
   useEffect(() => {

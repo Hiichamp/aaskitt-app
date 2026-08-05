@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, Alert, ScrollView,
   TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard,
@@ -297,7 +297,46 @@ export default function GroupChatScreen() {
   const [filterTag, setFilterTag] = useState<string | null>(null);
 
   const flatListRef = useRef<FlatList>(null);
+  const viewedMessages = useRef(new Set<string>());
+
+  const viewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 30,
+    minimumViewTime: 100,
+  }).current;
+
+  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
+    viewableItems.forEach((viewable: any) => {
+      if (viewable.isViewable && viewable.item && viewable.item._id) {
+        const id = viewable.item._id;
+        if (!viewedMessages.current.has(id)) {
+          viewedMessages.current.add(id);
+          // Increment view count locally in feed instantly (same as Home feed)
+          setMessages((prev: any) =>
+            prev.map((m: any) => m._id === id ? { ...m, views: (m.views || 0) + 1 } : m)
+          );
+          const targetG = groupId || 'main';
+          fetch(`${API_URL}/groups/${targetG}/messages/${id}/view`, { method: 'POST' }).catch(() => {});
+          fetch(`${API_URL}/groups/${targetG}/messages/${id}/view`, { method: 'PUT' }).catch(() => {});
+        }
+      }
+    });
+  }).current;
   const isMod = groupInfo?.creatorId === anonymousId;
+
+  // Compute available tags for this group (creator-defined tags or message-used tags)
+  const availableTags = useMemo(() => {
+    if (groupInfo?.tags && groupInfo.tags.length > 0) {
+      return groupInfo.tags;
+    }
+    const usedTags = Array.from(
+      new Set(
+        messages
+          .map((m: any) => m.tag)
+          .filter((t: any) => Boolean(t) && String(t).trim().length > 0)
+      )
+    );
+    return usedTags;
+  }, [groupInfo?.tags, messages]);
 
   // Keyboard listeners
   useEffect(() => {
@@ -305,6 +344,25 @@ export default function GroupChatScreen() {
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
     return () => { show.remove(); hide.remove(); };
   }, []);
+
+  // Socket listeners for real-time live view updates & community messages
+  useEffect(() => {
+    if (!socket) return;
+    const handleViewed = ({ msgId, views }: { msgId: string; views: number }) => {
+      setMessages((prev: any) =>
+        prev.map((m: any) => m._id === msgId ? { ...m, views } : m)
+      );
+    };
+    const handleDeleted = ({ msgId }: { msgId: string }) => {
+      setMessages((prev: any) => prev.filter((m: any) => m._id !== msgId));
+    };
+    socket.on('communityMessageViewed', handleViewed);
+    socket.on('communityMessageDeleted', handleDeleted);
+    return () => {
+      socket.off('communityMessageViewed', handleViewed);
+      socket.off('communityMessageDeleted', handleDeleted);
+    };
+  }, [socket]);
 
   // Fetch group info + messages
   const fetchAll = useCallback(async () => {
@@ -333,7 +391,10 @@ export default function GroupChatScreen() {
     finally { setLoading(false); }
   }, [groupId, anonymousId]);
 
-  useFocusEffect(useCallback(() => { fetchAll(); }, [fetchAll]));
+  useFocusEffect(useCallback(() => {
+    viewedMessages.current.clear();
+    fetchAll();
+  }, [fetchAll]));
 
   // Auto scroll to latest on messages update
   useEffect(() => {
@@ -987,38 +1048,37 @@ export default function GroupChatScreen() {
       ) : (
       /* Chat */
       <View style={{ flex: 1 }}>
-        {/* Top Tag Filter Bar */}
-        <View style={styles.topFilterBar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topFilterScroll}>
-            <TouchableOpacity
-              style={[styles.topFilterPill, filterTag === null && styles.topFilterPillActive]}
-              onPress={() => setFilterTag(null)}
-            >
-              <Text style={[styles.topFilterPillText, filterTag === null && styles.topFilterPillTextActive]}>
-                All
-              </Text>
-            </TouchableOpacity>
+        {/* Top Tag Filter Bar — only shown if there are tags */}
+        {availableTags.length > 0 && (
+          <View style={styles.topFilterBar}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topFilterScroll}>
+              <TouchableOpacity
+                style={[styles.topFilterPill, filterTag === null && styles.topFilterPillActive]}
+                onPress={() => setFilterTag(null)}
+              >
+                <Text style={[styles.topFilterPillText, filterTag === null && styles.topFilterPillTextActive]}>
+                  All
+                </Text>
+              </TouchableOpacity>
 
-            {(groupInfo?.tags && groupInfo.tags.length > 0
-              ? groupInfo.tags
-              : ['Need Flatmate', 'Looking to Share', 'Looking for Job', 'Room Available', 'General']
-            ).map((t: string) => {
-              const cleanTag = String(t).replace(/^#/, '');
-              const isActive = filterTag?.toLowerCase() === cleanTag.toLowerCase();
-              return (
-                <TouchableOpacity
-                  key={t}
-                  style={[styles.topFilterPill, isActive && styles.topFilterPillActive]}
-                  onPress={() => setFilterTag(isActive ? null : cleanTag)}
-                >
-                  <Text style={[styles.topFilterPillText, isActive && styles.topFilterPillTextActive]}>
-                    {cleanTag}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
+              {availableTags.map((t: string) => {
+                const cleanTag = String(t).replace(/^#/, '');
+                const isActive = filterTag?.toLowerCase() === cleanTag.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={t}
+                    style={[styles.topFilterPill, isActive && styles.topFilterPillActive]}
+                    onPress={() => setFilterTag(isActive ? null : cleanTag)}
+                  >
+                    <Text style={[styles.topFilterPillText, isActive && styles.topFilterPillTextActive]}>
+                      {cleanTag}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
 
         <KeyboardAvoidingView
           style={{ flex: 1 }}
@@ -1033,6 +1093,8 @@ export default function GroupChatScreen() {
               data={filteredMessages}
               keyExtractor={item => item._id}
               renderItem={renderItem}
+              onViewableItemsChanged={onViewableItemsChanged}
+              viewabilityConfig={viewabilityConfig}
               contentContainerStyle={[styles.listContent, filteredMessages.length === 0 && styles.listContentEmpty]}
               onContentSizeChange={() => {
                 if (filteredMessages.length > 0) {
@@ -1110,28 +1172,27 @@ export default function GroupChatScreen() {
                   </View>
                 )}
 
-                {/* Bottom Row inside card: Tag ScrollView */}
-                <View style={styles.composerCardTagRow}>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
-                    {(groupInfo?.tags && groupInfo.tags.length > 0
-                      ? groupInfo.tags
-                      : ['Need Flatmate', 'Looking to Share', 'Looking for Job', 'Room Available', 'General']
-                    ).map((t: string) => {
-                      const isActive = selectedTag === t;
-                      return (
-                        <TouchableOpacity
-                          key={t}
-                          style={[styles.tagPillCard, isActive && styles.tagPillCardActive]}
-                          onPress={() => setSelectedTag(isActive ? null : t)}
-                        >
-                          <Text style={[styles.tagPillCardText, isActive && styles.tagPillCardTextActive]}>
-                            {String(t).replace(/^#/, '')}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
+                {/* Bottom Row inside card: Tag ScrollView — only if group has tags */}
+                {availableTags.length > 0 && (
+                  <View style={styles.composerCardTagRow}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, alignItems: 'center' }}>
+                      {availableTags.map((t: string) => {
+                        const isActive = selectedTag === t;
+                        return (
+                          <TouchableOpacity
+                            key={t}
+                            style={[styles.tagPillCard, isActive && styles.tagPillCardActive]}
+                            onPress={() => setSelectedTag(isActive ? null : t)}
+                          >
+                            <Text style={[styles.tagPillCardText, isActive && styles.tagPillCardTextActive]}>
+                              {String(t).replace(/^#/, '')}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
               </View>
 
               {/* Right Standalone Circular Send Button */}
@@ -1219,24 +1280,25 @@ export default function GroupChatScreen() {
                 placeholder="Edit your message text..."
                 placeholderTextColor="#94a3b8"
               />
-              <Text style={styles.editLabel}>SELECT CATEGORY / TAG</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16 }}>
-                {(groupInfo?.tags && groupInfo.tags.length > 0
-                  ? groupInfo.tags
-                  : ['Need Flatmate', 'Looking to Share', 'Looking for Job', 'Room Available', 'General']
-                ).map((t: string) => {
-                  const isActive = editingMessage.tag === t;
-                  return (
-                    <TouchableOpacity
-                      key={t}
-                      style={[styles.tagChipInput, isActive && styles.tagChipInputActive]}
-                      onPress={() => setEditingMessage({ ...editingMessage, tag: isActive ? null : t })}
-                    >
-                      <Text style={[styles.tagChipText, isActive && styles.tagChipTextActive]}>{t}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+              {availableTags.length > 0 && (
+                <>
+                  <Text style={styles.editLabel}>SELECT CATEGORY / TAG</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginBottom: 16 }}>
+                    {availableTags.map((t: string) => {
+                      const isActive = editingMessage.tag === t;
+                      return (
+                        <TouchableOpacity
+                          key={t}
+                          style={[styles.tagChipInput, isActive && styles.tagChipInputActive]}
+                          onPress={() => setEditingMessage({ ...editingMessage, tag: isActive ? null : t })}
+                        >
+                          <Text style={[styles.tagChipText, isActive && styles.tagChipTextActive]}>{String(t).replace(/^#/, '')}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              )}
               <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
                 <TouchableOpacity
                   style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 12, backgroundColor: '#f1f5f9' }}
