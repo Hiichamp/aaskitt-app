@@ -4,7 +4,7 @@ import {
   ActivityIndicator, SectionList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft, ChevronRight, MessageCircle, MessageSquare, Megaphone } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, MessageCircle, MessageSquare, Megaphone, Users } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { API_URL } from '../constants/config';
@@ -95,6 +95,20 @@ const TYPE_CONFIG = {
       <>
         <Text style={styles.boldText}>{nick}</Text>
         <Text>: {text || 'sent a message'}</Text>
+      </>
+    ),
+  },
+  member_joined: {
+    icon: Users,
+    iconColor: '#16a34a',
+    bgColor: '#f0fdf4',
+    pillLabel: 'NEW MEMBER',
+    pillBg: '#dcfce7',
+    pillText: '#16a34a',
+    getMessage: (nick: string, text?: string) => (
+      <>
+        <Text style={styles.boldText}>{nick}</Text>
+        <Text> {text || 'joined your group'}</Text>
       </>
     ),
   },

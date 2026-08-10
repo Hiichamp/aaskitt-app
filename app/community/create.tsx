@@ -293,21 +293,7 @@ export default function CreateGroupScreen() {
             </View>
           </View>
 
-          {/* ── Monetization card ── */}
-          <View style={styles.monetCard}>
-            <View style={styles.monetHeader}>
-              <TrendingUp size={20} color="#7c3aed" />
-              <Text style={styles.monetTitle}>Reach 1K Members &amp; Earn 💸</Text>
-            </View>
-            <Text style={styles.monetDesc}>
-              Grow your group to <Text style={styles.monetHighlight}>1,000 members</Text> and unlock
-              monetization. Get paid for the community you build — exclusive badges, revenue sharing and more.
-            </Text>
-            <View style={styles.monetMilestone}>
-              <BadgeDollarSign size={15} color="#7c3aed" />
-              <Text style={styles.monetMilestoneText}>Monetization unlocks at 1,000 members</Text>
-            </View>
-          </View>
+
 
           {/* ── Create button ── */}
           <TouchableOpacity
