@@ -2,17 +2,17 @@
   "expo": {
     "name": "Aaskitt",
     "slug": "aaskitt-app",
-    "version": "1.1.12",
+    "version": "1.1.13",
     "orientation": "portrait",
     "icon": "./assets/images/TreePeople.png",
     "scheme": "aaskittapp",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "buildNumber": "112"
+      "buildNumber": "113"
     },
     "android": {
-      "versionCode": 112,
+      "versionCode": 113,
       "package": "com.aaskitt.original",
       "googleServicesFile": "./google-services.json",
       "softwareKeyboardLayoutMode": "resize",
