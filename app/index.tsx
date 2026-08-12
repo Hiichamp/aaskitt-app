@@ -274,7 +274,7 @@ export default function HomeFeed() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.commGroupName} numberOfLines={1}>{commPost.groupName}</Text>
                   <Text style={styles.commPostSubText}>
-                    {timeAgo(commPost.createdAt)}  •  {commPost.groupName}
+                    {timeAgo(commPost.createdAt)}
                   </Text>
                 </View>
               </View>
