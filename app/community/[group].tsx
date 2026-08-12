@@ -541,6 +541,19 @@ export default function GroupChatScreen() {
     if ((!text.trim() && !selectedImage) || sending) return;
     if (!nickname) { requireName(() => handleSend()); return; }
 
+    // If user is not a member or mod yet, prompt them to join the group first
+    if (!isMember && !isMod) {
+      Alert.alert(
+        'Join Group to Post',
+        `Join "${groupInfo?.name || 'this community'}" to send messages and share updates.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Join Group', style: 'default', onPress: () => handleJoin() }
+        ]
+      );
+      return;
+    }
+
     if (!selectedTag) {
       Alert.alert('Select a Tag', 'Please select a category tag before posting.');
       return;
@@ -990,6 +1003,11 @@ export default function GroupChatScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerActions}>
+          {!isMember && !isMod && (
+            <TouchableOpacity onPress={handleJoin} style={[styles.headerActionBtn, { backgroundColor: '#000000' }]} disabled={joining}>
+              {joining ? <ActivityIndicator size="small" color="#fff" /> : <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 12 }}>Join</Text>}
+            </TouchableOpacity>
+          )}
           <TouchableOpacity onPress={() => setShowRules(true)} style={styles.headerActionBtn}>
             <Text style={styles.headerActionText}>Rules</Text>
           </TouchableOpacity>
@@ -1018,35 +1036,7 @@ export default function GroupChatScreen() {
         />
       )}
 
-      {/* Join Gate — shown if user is not a member yet */}
-      {!loading && !isMember ? (
-        <View style={styles.joinScreen}>
-          <View style={styles.joinAvatar}>
-            <Text style={styles.joinAvatarText}>{groupInfo?.name?.charAt(0)?.toUpperCase() ?? '?'}</Text>
-          </View>
-          <Text style={styles.joinGroupName}>{groupInfo?.name}</Text>
-          {groupInfo?.rules ? (
-            <View style={styles.joinRulesBox}>
-              <Text style={styles.joinRulesLabel}>📋 Group Rules</Text>
-              <Text style={styles.joinRulesText}>{groupInfo.rules}</Text>
-            </View>
-          ) : (
-            <Text style={styles.joinNoRules}>No specific rules — just be nice!</Text>
-          )}
-          <Text style={styles.joinSubtext}>Created by {groupInfo?.creatorNickname}</Text>
-          {isBanned ? (
-            <View style={styles.bannedBar}>
-              <Ban size={16} color="#ef4444" />
-              <Text style={styles.bannedText}>You're banned from this group.</Text>
-            </View>
-          ) : (
-            <TouchableOpacity style={styles.joinBtn} onPress={handleJoin} disabled={joining} activeOpacity={0.85}>
-              {joining ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.joinBtnText}>Join Group</Text>}
-            </TouchableOpacity>
-          )}
-        </View>
-      ) : (
-      /* Chat */
+      {/* Messages & Chat View (Accessible to Everyone to Read) */}
       <View style={{ flex: 1 }}>
         {/* Top Tag Filter Bar — only shown if there are tags */}
         {availableTags.length > 0 && (
@@ -1211,7 +1201,6 @@ export default function GroupChatScreen() {
         ) : null}
       </KeyboardAvoidingView>
       </View>
-      )}
 
       {chatTarget && (
         <ChatRequestModal

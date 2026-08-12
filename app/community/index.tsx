@@ -9,12 +9,55 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus, Users, ChevronRight, ChevronDown, Search,
   MessageSquare, Eye, TrendingUp, Coins, Shield,
-  GraduationCap, Briefcase, Building2, X
+  GraduationCap, Briefcase, Building2, X, MoreVertical
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
 import { timeAgo } from '../../utils/time';
+import { calculateDistance } from '../../utils/distance';
 import BottomNavBar from '../../components/BottomNavBar';
+
+const ALL_VIEW_ALL_COMMUNITIES = [
+  { id: 'rec1', name: 'AP/TG UPSC Aspirants', time: '2h ago', distance: '1,240 members', post: 'Polity revision notes - Part 2. Check it out!', comments: 8, views: 124, tags: ['UPSC', 'Exam', 'Study'] },
+  { id: 'rec2', name: 'Startup Network', time: '5h ago', distance: '850 members', post: "Looking for a tech co-founder for my SaaS idea. Let's build together!", comments: 5, views: 85, tags: ['Startup', 'Business', 'Networking'] },
+  { id: 'rec3', name: 'Engineering Students', time: '1d ago', distance: '620 members', post: 'Semester notes for Data Structures uploaded. Check and share your feedback!', comments: 12, views: 148, tags: ['Engineering', 'Coding', 'College'] },
+  { id: 'rec4', name: 'Tech Jobs & Opportunities', time: '1d ago', distance: '1,450 members', post: 'Google is hiring for Software Engineer roles! Apply before May 20.', comments: 9, views: 163, tags: ['Tech', 'Jobs', 'Coding'] },
+  { id: 'rec5', name: 'Book Lovers Club', time: '2d ago', distance: '410 members', post: "Just finished 'Atomic Habits' by James Clear. Highly recommend it!", comments: 6, views: 91, tags: ['Books', 'Reading', 'Local'] },
+  { id: 'rec6', name: 'College Life', time: '2d ago', distance: '780 members', post: 'Best budget laptops for college students in 2024? Drop your suggestions!', comments: 11, views: 134, tags: ['College', 'Student', 'Laptops'] },
+  { id: 'rec7', name: 'Stock Market India', time: '2d ago', distance: '930 members', post: 'Nifty prediction for next week? Share your views and analysis.', comments: 7, views: 107, tags: ['StockMarket', 'Trading', 'Finance'] },
+  { id: 'rec8', name: 'Photography Enthusiasts', time: '3d ago', distance: '470 members', post: 'Sunset click from my Canon M50. What do you think?', comments: 5, views: 76, tags: ['Photography', 'Camera', 'Art'] },
+];
+
+// Helper: Calculate real GPS distance or member count fallback (no dummy fake distance)
+const getGroupDistanceText = (group: any, userLocation: any, anonymousId: string) => {
+  const coords = group?.location?.coordinates || group?.latestPost?.location?.coordinates;
+  const isOwn = group?.creatorId === anonymousId;
+  if (coords && coords.length >= 2 && userLocation?.latitude && userLocation?.longitude) {
+    return calculateDistance(coords, userLocation, isOwn, group._id || '');
+  }
+  if (isOwn) return 'Created by you';
+  const memCount = group?.members?.length || group?.memberCount || 1;
+  return `${memCount} ${memCount === 1 ? 'member' : 'members'}`;
+};
+
+// Helper: Resolve post text -> rules -> hook quote fallback
+const getGroupDisplayText = (group: any) => {
+  const latest = group?.latestPost;
+  if (latest && (latest.text || latest.image)) {
+    return latest.text ? latest.text : '📷 Image post';
+  }
+  if (group?.rules && group.rules.trim().length > 0) {
+    return group.rules.trim();
+  }
+  const hooks = [
+    "Be the first to break the ice! Share a post or start a discussion here. ✨",
+    "No posts yet — start the conversation and lead this community! 🚀",
+    "Drop a message or doubt here to get the group active! 💬",
+    "Be the creator of the very first post in this group! ✍️",
+  ];
+  const charCodeSum = (group?.name || 'A').charCodeAt(0);
+  return hooks[charCodeSum % hooks.length];
+};
 
 // ─── Safe Initial Avatar ───────────────────────────────────────────────────────
 const SafeAvatar = ({ name, size = 32 }: { name: string; size?: number }) => {
@@ -109,32 +152,46 @@ export default function CommunityIndexScreen() {
 
   useFocusEffect(useCallback(() => { fetchGroups(); }, [fetchGroups]));
 
-  // Filter groups by search query
-  const filteredGroups = useMemo(() => {
-    if (!searchQuery.trim()) return groups;
-    const q = searchQuery.toLowerCase().trim();
-    return groups.filter(g =>
-      g.name?.toLowerCase().includes(q) ||
-      g.rules?.toLowerCase().includes(q) ||
-      g.tags?.some((t: string) => String(t).toLowerCase().includes(q))
-    );
-  }, [groups, searchQuery]);
+  // User's exact requested ordering:
+  // 1. First show Joined groups (and Mod groups)
+  // 2. Then show Unjoined groups sorted by Highest Number of Members FIRST (memberCount descending)
+  // 3. If User is NEW (joined 0 groups), show highest member groups on top!
+  const sortedAndFilteredGroups = useMemo(() => {
+    const list = searchQuery.trim()
+      ? groups.filter(g =>
+          g.name?.toLowerCase().includes(searchQuery.toLowerCase().trim()) ||
+          g.rules?.toLowerCase().includes(searchQuery.toLowerCase().trim()) ||
+          g.tags?.some((t: string) => String(t).toLowerCase().includes(searchQuery.toLowerCase().trim()))
+        )
+      : groups;
+
+    const joinedOrMod: any[] = [];
+    const unjoined: any[] = [];
+
+    list.forEach(g => {
+      const isMod = g.creatorId === anonymousId;
+      const isMember = g.members?.some((m: any) => m.anonymousId === anonymousId);
+      if (isMod || isMember) {
+        joinedOrMod.push(g);
+      } else {
+        unjoined.push(g);
+      }
+    });
+
+    // Sort joined/mod by member count
+    joinedOrMod.sort((a, b) => (b.members?.length || 0) - (a.members?.length || 0));
+
+    // Sort unjoined by HIGHEST number of members FIRST
+    unjoined.sort((a, b) => (b.members?.length || 0) - (a.members?.length || 0));
+
+    return [...joinedOrMod, ...unjoined];
+  }, [groups, searchQuery, anonymousId]);
+
+  const filteredGroups = sortedAndFilteredGroups;
 
   const handleGroupPress = (item: any) => {
-    const isMod = item.creatorId === anonymousId;
-    const isMember = item.members?.some((m: any) => m.anonymousId === anonymousId);
-
-    if (isMod || isMember) {
-      // Already a member or mod — go straight in
-      router.push(`/community/${item._id}`);
-    } else {
-      // Show join confirmation popup
-      if (!nickname) {
-        requireName(() => setPendingGroup(item));
-      } else {
-        setPendingGroup(item);
-      }
-    }
+    // Go straight into group screen so non-members can view & read all messages/posts freely
+    router.push(`/community/${item._id}`);
   };
 
   const handleJoinConfirm = async () => {
@@ -205,6 +262,39 @@ export default function CommunityIndexScreen() {
     return combined.slice(0, 5); // Max 4-5 top items
   }, [groups, anonymousId]);
 
+  // Full list of communities matching screenshot format for View All view
+  const viewAllModalList = useMemo(() => {
+    const realUnjoined = groups.filter(g => {
+      const isMod = g.creatorId === anonymousId;
+      const isMember = g.members?.some((m: any) => m.anonymousId === anonymousId);
+      return !isMod && !isMember;
+    });
+
+    const mappedReal = realUnjoined.map((g, idx) => {
+      const latest = g.latestPost;
+      return {
+        id: g._id,
+        name: g.name,
+        time: latest ? timeAgo(latest.createdAt) : timeAgo(g.createdAt),
+        distance: getGroupDistanceText(g, location, anonymousId),
+        post: getGroupDisplayText(g),
+        comments: latest ? (latest.commentsCount || 0) : 0,
+        views: latest ? (latest.views || 0) : (45 + (idx * 15)),
+        tags: g.tags || ['Community'],
+        isReal: true,
+        rawGroup: g,
+      };
+    });
+
+    const combined = [...mappedReal];
+    for (const starter of ALL_VIEW_ALL_COMMUNITIES) {
+      if (!combined.some(c => c.name.toLowerCase() === starter.name.toLowerCase())) {
+        combined.push(starter as any);
+      }
+    }
+    return combined;
+  }, [groups, anonymousId, location]);
+
   // Handle recommended card join/explore press
   const handleRecommendedPress = async (recName: string, recRules: string, recTags: string[]) => {
     // Check if group already exists in loaded groups list
@@ -271,20 +361,21 @@ export default function CommunityIndexScreen() {
         {unjoinedRecommended.map(rec => {
           const IconComp = rec.icon || GraduationCap;
           return (
-            <View key={rec.id} style={styles.recommendedCard}>
+            <TouchableOpacity
+              key={rec.id}
+              style={styles.recommendedCard}
+              onPress={() => handleRecommendedPress(rec.name, rec.sub, rec.tags)}
+              activeOpacity={0.85}
+            >
               <View style={styles.recommendedIconCircle}>
                 <IconComp size={24} color="#ffffff" />
               </View>
               <Text style={styles.recommendedCardTitle} numberOfLines={2}>{rec.name}</Text>
               <Text style={styles.recommendedCardSub} numberOfLines={2}>{rec.sub}</Text>
-              <TouchableOpacity
-                style={styles.recommendedJoinBtn}
-                onPress={() => handleRecommendedPress(rec.name, rec.sub, rec.tags)}
-                activeOpacity={0.85}
-              >
+              <View style={styles.recommendedJoinBtn}>
                 <Text style={styles.recommendedJoinText}>Join</Text>
-              </TouchableOpacity>
-            </View>
+              </View>
+            </TouchableOpacity>
           );
         })}
       </ScrollView>
@@ -317,7 +408,13 @@ export default function CommunityIndexScreen() {
                   isMod && styles.modPillBtn,
                   isMember && !isMod && styles.joinedPillBtn,
                 ]}
-                onPress={() => handleGroupPress(item)}
+                onPress={() => {
+                  if (isMod || isMember) {
+                    handleGroupPress(item);
+                  } else {
+                    setPendingGroup(item);
+                  }
+                }}
                 activeOpacity={0.8}
               >
                 <Text style={[styles.joinPillText, (isMod || isMember) && styles.joinedPillText]}>
@@ -395,7 +492,7 @@ export default function CommunityIndexScreen() {
             ) : (
               <View style={styles.noPostsInnerBox}>
                 <Text style={styles.noPostsText} numberOfLines={1}>
-                  {item.rules ? item.rules : 'No messages yet. Start the conversation!'}
+                  {getGroupDisplayText(item)}
                 </Text>
                 <TouchableOpacity
                   style={styles.innerMessageBtn}
@@ -468,7 +565,7 @@ export default function CommunityIndexScreen() {
         </View>
       ) : (
         <FlatList
-          data={filteredGroups}
+          data={sortedAndFilteredGroups}
           keyExtractor={item => item._id}
           renderItem={renderGroup}
           contentContainerStyle={styles.list}
@@ -490,7 +587,7 @@ export default function CommunityIndexScreen() {
             </View>
           }
           ListFooterComponent={
-            filteredGroups.length < 3 && unjoinedRecommended.length > 0 ? (
+            sortedAndFilteredGroups.length < 3 && unjoinedRecommended.length > 0 ? (
               <View style={{ paddingTop: 8 }}>
                 {renderRecommendedCarousel()}
               </View>
@@ -499,48 +596,126 @@ export default function CommunityIndexScreen() {
         />
       )}
 
-      {/* ─── View All Recommended Communities Modal ─── */}
-      <Modal visible={showAllRecommended} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { maxHeight: '80%', padding: 20 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 14 }}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>Recommended Communities</Text>
-              <TouchableOpacity onPress={() => setShowAllRecommended(false)} style={{ padding: 4 }}>
-                <X size={20} color="#0f172a" />
-              </TouchableOpacity>
-            </View>
+      {/* ─── View All Recommended Communities Modal (Exact Screenshot Match) ─── */}
+      <Modal visible={showAllRecommended} animationType="slide" onRequestClose={() => setShowAllRecommended(false)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }}>
+          {/* Header Bar (Clean Spaced Layout - No Line Wrapping) */}
+          <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <Text style={{ fontSize: 24, fontWeight: '900', color: '#000000', letterSpacing: -0.5 }}>Community</Text>
 
-            <ScrollView style={{ width: '100%' }} contentContainerStyle={{ gap: 12 }}>
-              {unjoinedRecommended.length === 0 ? (
-                <Text style={{ textAlignment: 'center', color: '#94a3b8', marginVertical: 20 }}>You have joined all recommended communities! 🎉</Text>
-              ) : (
-                unjoinedRecommended.map(rec => {
-                  const IconComp = rec.icon;
-                  return (
-                    <View key={rec.id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f8fafc', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#e2e8f0', gap: 12 }}>
-                      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' }}>
-                        <IconComp size={20} color="#ffffff" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '800', color: '#000000' }}>{rec.name}</Text>
-                        <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }} numberOfLines={2}>{rec.sub}</Text>
-                      </View>
-                      <TouchableOpacity
-                        style={{ backgroundColor: '#000000', borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8 }}
-                        onPress={() => {
-                          setShowAllRecommended(false);
-                          handleRecommendedPress(rec.name, rec.sub, rec.tags);
-                        }}
-                      >
-                        <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 12 }}>Join</Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })
-              )}
-            </ScrollView>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TouchableOpacity
+                  style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, gap: 5 }}
+                  onPress={() => {
+                    setShowAllRecommended(false);
+                    router.push('/community/create');
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Plus size={15} color="#ffffff" strokeWidth={2.5} />
+                  <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 12 }}>Create Community</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => setShowAllRecommended(false)} style={{ padding: 4 }}>
+                  <X size={22} color="#0f172a" />
+                </TouchableOpacity>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748b', fontWeight: '500', marginTop: 2 }}>Join or create a community</Text>
           </View>
-        </View>
+
+          {/* Search Bar Container */}
+          <View style={{ paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 24, paddingHorizontal: 14, height: 44, gap: 10 }}>
+              <Search size={18} color="#94a3b8" />
+              <TextInput
+                style={{ flex: 1, fontSize: 14, color: '#0f172a', fontWeight: '500' }}
+                placeholder="Search communities or posts"
+                placeholderTextColor="#94a3b8"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+              {searchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setSearchQuery('')}>
+                  <X size={16} color="#94a3b8" />
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+
+          {/* Cards List (Matching Reference Image 100%) */}
+          <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+            {viewAllModalList.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                activeOpacity={0.85}
+                onPress={() => {
+                  setShowAllRecommended(false);
+                  if (item.isReal && item.rawGroup) {
+                    handleGroupPress(item.rawGroup);
+                  } else {
+                    handleRecommendedPress(item.name, item.post, item.tags);
+                  }
+                }}
+                style={{
+                  backgroundColor: '#ffffff',
+                  borderRadius: 20,
+                  padding: 16,
+                  borderWidth: 1,
+                  borderColor: '#f1f5f9',
+                  shadowColor: '#0f172a',
+                  shadowOffset: { width: 0, height: 2 },
+                  shadowOpacity: 0.03,
+                  shadowRadius: 8,
+                  elevation: 2,
+                  gap: 10,
+                }}
+              >
+                {/* Header Row: Avatar + Name + Time & Distance + 3 Dots Options */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <SafeAvatar name={item.name} size={40} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '800', color: '#000000', letterSpacing: -0.2 }} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '500', marginTop: 1 }}>
+                        {item.time}  •  {item.distance}
+                      </Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity style={{ padding: 4 }}>
+                    <MoreVertical size={18} color="#0f172a" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Body Message Post Text */}
+                <Text style={{ fontSize: 13.5, color: '#0f172a', lineHeight: 19, fontWeight: '500' }} numberOfLines={2}>
+                  {item.post}
+                </Text>
+
+                {/* Footer Row: Comments & Views + Join Pill Button */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <MessageSquare size={13} color="#64748b" />
+                      <Text style={{ fontSize: 12, color: '#64748b', fontWeight: '600' }}>{item.comments}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Eye size={13} color="#64748b" />
+                      <Text style={{ fontSize: 12, color: '#64748b', fontWeight: '600' }}>{item.views}</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ backgroundColor: '#000000', borderRadius: 18, paddingHorizontal: 22, paddingVertical: 7 }}>
+                    <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>Join</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
 
       {/* Join Confirmation Modal */}
