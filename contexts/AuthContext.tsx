@@ -30,6 +30,8 @@ type AuthContextType = {
   logout: () => Promise<void>;
   expoPushToken: string | null;
   ready: boolean;
+  communityUnreadCount: number;
+  resetCommunityUnreadCount: () => void;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -44,6 +46,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [pendingCallback, setPendingCallback] = useState<(() => void) | null>(null);
   const [ready, setReady] = useState(false);
   const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
+  const [communityUnreadCount, setCommunityUnreadCount] = useState(0);
+
+  const resetCommunityUnreadCount = () => {
+    setCommunityUnreadCount(0);
+  };
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleCommunityNewMsg = () => {
+      setCommunityUnreadCount(prev => prev + 1);
+    };
+    socket.on('communityNewMsg', handleCommunityNewMsg);
+    return () => {
+      socket.off('communityNewMsg', handleCommunityNewMsg);
+    };
+  }, [socket]);
 
   useEffect(() => {
     const setup = async () => {
@@ -198,7 +216,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <AuthContext.Provider value={{
-      anonymousId, nickname, location, socket, joinedAt, showNameModal, setShowNameModal, requireName, saveNickname, logout, expoPushToken, ready
+      anonymousId, nickname, location, socket, joinedAt, showNameModal, setShowNameModal, requireName, saveNickname, logout, expoPushToken, ready,
+      communityUnreadCount, resetCommunityUnreadCount
     }}>
       {children}
     </AuthContext.Provider>

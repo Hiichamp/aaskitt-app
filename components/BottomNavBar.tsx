@@ -22,7 +22,7 @@ export default function BottomNavBar({
   onCommunityPress,
   chatRequestCount = 0,
 }: BottomNavBarProps) {
-  const { requireName } = useAuth();
+  const { requireName, communityUnreadCount, resetCommunityUnreadCount } = useAuth();
   const insets = useSafeAreaInsets();
   const bottomSpacing = Math.max(insets.bottom, 12);
   const [isKeyboardVisible, setKeyboardVisible] = React.useState(false);
@@ -55,8 +55,21 @@ export default function BottomNavBar({
         </TouchableOpacity>
 
         {/* Community */}
-        <TouchableOpacity style={styles.navItem} onPress={onCommunityPress}>
-          <Users size={22} color={activeTab === 'community' ? '#0f172a' : '#94a3b8'} />
+        <TouchableOpacity
+          style={styles.navItem}
+          onPress={() => {
+            resetCommunityUnreadCount();
+            onCommunityPress();
+          }}
+        >
+          <View style={styles.iconWrap}>
+            <Users size={22} color={activeTab === 'community' ? '#0f172a' : '#94a3b8'} />
+            {communityUnreadCount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{communityUnreadCount > 9 ? '9+' : communityUnreadCount}</Text>
+              </View>
+            )}
+          </View>
           <Text style={[styles.navText, activeTab === 'community' && styles.navTextActive]}>Community</Text>
         </TouchableOpacity>
 

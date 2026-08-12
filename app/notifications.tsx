@@ -130,9 +130,9 @@ const NotifCard = ({ item, onPress }: { item: any; onPress: () => void }) => {
   if (!cfg) return null; // safety guard for unknown types
   const Icon = cfg.icon;
   const isUnread = !item.isRead;
-  const pillLabel = item.groupId ? 'COMMUNITY' : cfg.pillLabel;
-  const pillBg = item.groupId ? '#e0e7ff' : cfg.pillBg;
-  const pillText = item.groupId ? '#4338ca' : cfg.pillText;
+  const pillLabel = item.type === 'member_joined' ? 'NEW MEMBER' : (item.groupId ? 'COMMUNITY' : cfg.pillLabel);
+  const pillBg = item.type === 'member_joined' ? '#dcfce7' : (item.groupId ? '#e0e7ff' : cfg.pillBg);
+  const pillText = item.type === 'member_joined' ? '#16a34a' : (item.groupId ? '#4338ca' : cfg.pillText);
 
   return (
     <TouchableOpacity

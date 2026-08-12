@@ -295,6 +295,7 @@ export default function GroupChatScreen() {
   const [replyingToComment, setReplyingToComment] = useState<Record<string, any | null>>({});
   const [viewingProfile, setViewingProfile] = useState<{ anonymousId: string; nickname: string } | null>(null);
   const [filterTag, setFilterTag] = useState<string | null>(null);
+  const [viewingImage, setViewingImage] = useState<string | null>(null);
 
   const flatListRef = useRef<FlatList>(null);
   const viewedMessages = useRef(new Set<string>());
@@ -554,7 +555,8 @@ export default function GroupChatScreen() {
       return;
     }
 
-    if (!selectedTag) {
+    // Only require tag selection if the group actually has tags defined
+    if (availableTags.length > 0 && !selectedTag) {
       Alert.alert('Select a Tag', 'Please select a category tag before posting.');
       return;
     }
@@ -791,7 +793,20 @@ export default function GroupChatScreen() {
 
         {/* Message Image */}
         {item.image ? (
-          <Image source={{ uri: item.image }} style={styles.cardImage} resizeMode="cover" />
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => setViewingImage(item.image)}
+            style={styles.cardImageWrap}
+          >
+            <Image
+              source={{ uri: item.image }}
+              style={styles.cardImage}
+              resizeMode="contain"
+            />
+            <View style={styles.imageZoomHintBadge}>
+              <Text style={styles.imageZoomHintText}>🔍 Tap to expand</Text>
+            </View>
+          </TouchableOpacity>
         ) : null}
 
         {/* Message Text */}
@@ -1321,6 +1336,37 @@ export default function GroupChatScreen() {
           </KeyboardAvoidingView>
         </Modal>
       )}
+
+      {/* Full-Screen Image Viewer Modal */}
+      {viewingImage && (
+        <Modal
+          visible={!!viewingImage}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setViewingImage(null)}
+        >
+          <SafeAreaView style={{ flex: 1, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' }}>
+            <TouchableOpacity
+              style={{ position: 'absolute', top: 45, right: 20, zIndex: 99, padding: 10, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 24 }}
+              onPress={() => setViewingImage(null)}
+            >
+              <X size={24} color="#ffffff" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={{ flex: 1, width: '100%', justifyContent: 'center', alignItems: 'center', padding: 10 }}
+              activeOpacity={1}
+              onPress={() => setViewingImage(null)}
+            >
+              <Image
+                source={{ uri: viewingImage }}
+                style={{ width: '100%', height: '90%' }}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
+          </SafeAreaView>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -1527,11 +1573,37 @@ const styles = StyleSheet.create({
   modActionBtn: {
     padding: 4,
   },
+  cardImageWrap: {
+    width: '100%',
+    maxHeight: 380,
+    minHeight: 180,
+    backgroundColor: '#0f172a',
+    borderRadius: 14,
+    overflow: 'hidden',
+    marginBottom: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
   cardImage: {
     width: '100%',
-    height: 200,
+    height: '100%',
+    maxHeight: 380,
+    minHeight: 180,
+  },
+  imageZoomHintBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     borderRadius: 12,
-    marginBottom: 12,
+  },
+  imageZoomHintText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '700',
   },
   cardBodyText: {
     fontSize: 14.5,
@@ -1855,57 +1927,59 @@ const styles = StyleSheet.create({
   },
   sendBtnDisabled: { opacity: 0.4 },
 
-  // ONE-MODE SLEEK COMPOSER BAR (Modern & Premium Layout)
-  // Modern Screenshot-Match Composer Layout
+  // ONE-MODE SLEEK COMPOSER BAR (Spacious & Convenient Layout)
   composeOuterBox: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     borderTopWidth: 1,
     borderTopColor: '#f1f5f9',
-    paddingTop: 8,
-    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingHorizontal: 14,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 4,
   },
   composeRowLayout: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 10,
+    gap: 12,
   },
   composerWhiteCard: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 22,
-    padding: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    elevation: 3,
+    backgroundColor: '#f8fafc',
+    borderRadius: 24,
+    padding: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
   },
   composerInputRowTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 4,
   },
   composerCardInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     color: '#0f172a',
-    minHeight: 36,
-    maxHeight: 85,
+    minHeight: 52,
+    maxHeight: 160,
     textAlignVertical: 'top',
-    paddingTop: 2,
-    paddingBottom: 2,
+    paddingTop: 4,
+    paddingBottom: 4,
+    fontWeight: '500',
   },
   composerIconCircleBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: '#f1f5f9',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#e2e8f0',
     justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: 6,
   },
   composerCardTagRow: {
     marginTop: 6,

@@ -127,7 +127,7 @@ function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => voi
 // ─── Main Community Screen ────────────────────────────────────────────────────
 export default function CommunityIndexScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, requireName, expoPushToken } = useAuth();
+  const { anonymousId, nickname, requireName, expoPushToken, resetCommunityUnreadCount } = useAuth();
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -150,7 +150,7 @@ export default function CommunityIndexScreen() {
     }
   }, []);
 
-  useFocusEffect(useCallback(() => { fetchGroups(); }, [fetchGroups]));
+  useFocusEffect(useCallback(() => { resetCommunityUnreadCount(); fetchGroups(); }, [fetchGroups, resetCommunityUnreadCount]));
 
   // User's exact requested ordering:
   // 1. First show Joined groups (and Mod groups)
