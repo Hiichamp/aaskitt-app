@@ -73,15 +73,33 @@ export default function ChatScreen() {
 
   useEffect(() => { fetchMessages(); }, [fetchMessages]);
 
+  // Join / leave chat room for instant live messages
+  useEffect(() => {
+    if (!socket || !chatId) return;
+    socket.emit('join_chat', { chatId });
+    return () => {
+      socket.emit('leave_chat', { chatId });
+    };
+  }, [socket, chatId]);
+
   // Real-time: incoming messages + presence
   useEffect(() => {
     if (!socket) return;
 
     const handleMsg = (data: any) => {
-      if (data.chatRequestId === chatId) {
+      const targetId = data?.chatRequestId || data?.chatId;
+      if (targetId === chatId && data?.message) {
         setMessages(prev => {
-          if (prev.some(m => m._id === data.message._id)) return prev;
-          return [...prev, data.message];
+          const msgObj = data.message;
+          const existsExact = prev.some(m => m._id === msgObj._id);
+          if (existsExact) return prev;
+          const tempIndex = prev.findIndex(m => m._id?.startsWith('temp_') && m.fromAnonymousId === msgObj.fromAnonymousId && m.text === msgObj.text);
+          if (tempIndex !== -1) {
+            const next = [...prev];
+            next[tempIndex] = msgObj;
+            return next;
+          }
+          return [...prev, msgObj];
         });
         setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
         // Mark as read immediately

@@ -14,7 +14,9 @@ Notifications.setNotificationHandler({
     shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: true,
-  }),
+    shouldShowBanner: true,
+    shouldShowList: true,
+  } as any),
 });
 
 type AuthContextType = {
@@ -134,15 +136,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             const servicesEnabled = await Location.hasServicesEnabledAsync();
 
             if (status === 'granted' && servicesEnabled) {
-              let loc = await Location.getLastKnownPositionAsync({});
-              if (!loc) {
-                loc = await Location.getCurrentPositionAsync({
+              try {
+                const loc = await Location.getCurrentPositionAsync({
                   accuracy: Location.Accuracy.Balanced,
                 });
-              }
-              if (loc) {
-                setLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
-                return;
+                if (loc) {
+                  setLocation({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
+                  return;
+                }
+              } catch (e) {
+                const lastLoc = await Location.getLastKnownPositionAsync({});
+                if (lastLoc) {
+                  setLocation({ latitude: lastLoc.coords.latitude, longitude: lastLoc.coords.longitude });
+                  return;
+                }
               }
             }
             setLocation({ latitude: 17.3850, longitude: 78.4867 }); // Fallback to Hyderabad

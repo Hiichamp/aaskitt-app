@@ -25,8 +25,8 @@ const SafeAvatar = ({ name, size = 22 }: { name: string; size?: number }) => {
 
 export default function HomeFeed() {
   const router = useRouter();
-  const { ready, location, socket, nickname, anonymousId, setShowNameModal } = useAuth();
-  const [posts, setPosts] = useState([]);
+  const { ready, location, socket, nickname, anonymousId, setShowNameModal, requireName } = useAuth();
+  const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [chatRequestCount, setChatRequestCount] = useState(0);
@@ -107,14 +107,14 @@ export default function HomeFeed() {
   useEffect(() => {
     if (!socket) return;
     
-    const handlePostAdded = (newPost) => {
+    const handlePostAdded = (newPost: any) => {
       setPosts((prev) => {
         if (prev.some(p => p._id === newPost._id)) return prev;
         return [newPost, ...prev];
       });
     };
     
-    const handlePostDeleted = (deletedId) => {
+    const handlePostDeleted = (deletedId: any) => {
       setPosts((prev) => prev.filter(p => p._id !== deletedId));
     };
 
@@ -295,13 +295,30 @@ export default function HomeFeed() {
                   </View>
                 </View>
 
-                <TouchableOpacity
-                  style={styles.commJoinPillBtn}
-                  onPress={() => router.push(`/community/${commPost.groupId}` as any)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.commJoinPillText}>Join</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  {commPost.anonymousId && commPost.anonymousId !== anonymousId && (
+                    <TouchableOpacity
+                      style={styles.commMsgPillBtn}
+                      onPress={() => {
+                        requireName(() => {
+                          router.push(`/community/${commPost.groupId}` as any);
+                        });
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <MessageSquare size={13} color="#0f172a" />
+                      <Text style={styles.commMsgPillText}>Message</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                    style={styles.commJoinPillBtn}
+                    onPress={() => router.push(`/community/${commPost.groupId}` as any)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.commJoinPillText}>Join</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </TouchableOpacity>
           ))}
@@ -571,5 +588,21 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '800',
     fontSize: 13,
+  },
+  commMsgPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  commMsgPillText: {
+    color: '#0f172a',
+    fontWeight: '700',
+    fontSize: 12.5,
   },
 });

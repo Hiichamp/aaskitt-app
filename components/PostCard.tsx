@@ -1,10 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, LayoutAnimation, Platform, UIManager, Modal } from 'react-native';
-
-// Enable LayoutAnimation on Android (required to prevent crash)
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+import React, { useState, memo } from 'react';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, Platform, UIManager, Modal } from 'react-native';
 import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X } from 'lucide-react-native';
 
 // Safe avatar component that won't crash if SVG fails to load
@@ -36,7 +31,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   const [localExpanded, setLocalExpanded] = useState(false);
   const isExpanded = propExpanded !== undefined ? propExpanded : localExpanded;
 
-  const [comments, setComments] = useState([]);
+  const [comments, setComments] = useState<any[]>([]);
   const [loadingComments, setLoadingComments] = useState(false);
   const [isReported, setIsReported] = useState(false);
   const [localCommentsCount, setLocalCommentsCount] = useState(post.commentsCount);
@@ -66,7 +61,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
         if (data.comment.anonymousId === anonymousId) return;
 
         // Increment count live!
-        setLocalCommentsCount(prev => prev + 1);
+        setLocalCommentsCount((prev: number) => prev + 1);
 
         // If the comment thread is expanded, append the new comment
         if (isExpanded) {
@@ -110,7 +105,6 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   }, [isExpanded, post._id]);
 
   const handleExpand = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     if (onToggleExpand) {
       onToggleExpand();
     } else {
@@ -281,8 +275,8 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
           <Eye size={15} color="#94a3b8" />
           <Text style={styles.statText}>{post.views || 0}</Text>
         </View>
-        {/* Message button — only on other people's posts and not if already chatting */}
-        {!isOwnPost && !chatPartnerIds?.has(post.anonymousId) && (
+        {/* Message button — on all posts from other users */}
+        {!isOwnPost && (
           <TouchableOpacity
             style={styles.msgBtn}
             onPress={() => {
@@ -296,7 +290,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
             }}
             activeOpacity={0.8}
           >
-            <MessageCircle size={13} color="#0f172a" />
+            <MessageCircle size={16} color="#0f172a" />
             <Text style={styles.msgBtnText}>Message</Text>
           </TouchableOpacity>
         )}
@@ -312,7 +306,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
               setComments(prev => {
                 if (prev.some(x => x._id === c._id)) return prev;
                 // Increment comment count locally for our own added comment
-                setLocalCommentsCount(cnt => cnt + 1);
+                setLocalCommentsCount((cnt: number) => cnt + 1);
                 return [...prev, c];
               });
             }}
@@ -407,14 +401,22 @@ const styles = StyleSheet.create({
   locationBadge: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
   locationBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' },
   msgBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     marginLeft: 'auto',
-    backgroundColor: '#f1f5f9',
-    paddingHorizontal: 10, paddingVertical: 5,
-    borderRadius: 10,
-    borderWidth: 1, borderColor: '#e2e8f0',
+    backgroundColor: '#f0f7ff',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e0f2fe',
   },
-  msgBtnText: { fontSize: 11, fontWeight: '700', color: '#0f172a' },
+  msgBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
   profileModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   profileModalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 36, alignItems: 'center', gap: 10 },
   profileModalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: '#e2e8f0', marginBottom: 16 },

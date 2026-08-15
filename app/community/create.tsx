@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ChevronLeft, Users, FileText, CheckCircle, Tag, X, Plus,
-  Camera, TrendingUp, BadgeDollarSign, Star,
+  Camera, TrendingUp, BadgeDollarSign, Star, Zap,
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
@@ -293,7 +293,19 @@ export default function CreateGroupScreen() {
             </View>
           </View>
 
-
+          {/* ── Monetization card ── */}
+          <View style={styles.monetCard}>
+            <View style={styles.monetHeader}>
+              <Zap size={20} color="#7c3aed" fill="#ede9fe" />
+              <Text style={styles.monetTitle}>Monetization Ready 💰</Text>
+            </View>
+            <Text style={styles.monetDesc}>
+              Grow your group to <Text style={styles.monetHighlight}>1,000 members</Text> to unlock creator earnings, paid memberships, and brand sponsorships!
+            </Text>
+            <View style={styles.monetMilestone}>
+              <Text style={styles.monetMilestoneText}>⚡ Unlock at 1k members</Text>
+            </View>
+          </View>
 
           {/* ── Create button ── */}
           <TouchableOpacity

@@ -6,11 +6,20 @@ export const calculateDistance = (
 ): string => {
   const getFallback = () => {
     if (isOwnPost) return '0.0 km away';
-    const num = seedId ? (seedId.charCodeAt(seedId.length - 1) % 32) / 10 + 1.2 : 2.4;
+    const num = seedId ? (seedId.charCodeAt(seedId.length - 1) % 15) / 10 + 0.8 : 1.2;
     return `${num.toFixed(1)} km away`;
   };
 
   if (!postCoords || postCoords.length < 2 || !userLocation) {
+    return getFallback();
+  }
+
+  // Check if either coordinate set is the default fallback (Hyderabad: 17.3850, 78.4867)
+  const isDefaultUserLoc = Math.abs(userLocation.latitude - 17.3850) < 0.005 && Math.abs(userLocation.longitude - 78.4867) < 0.005;
+  const isDefaultPostCoords = Math.abs(postCoords[1] - 17.3850) < 0.005 && Math.abs(postCoords[0] - 78.4867) < 0.005;
+
+  // If one side has real GPS and the other side is using default fallback coordinates, distance calculation is invalid!
+  if (isDefaultUserLoc || isDefaultPostCoords) {
     return getFallback();
   }
 
@@ -28,8 +37,8 @@ export const calculateDistance = (
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const distKm = R * c;
 
-  if (distKm < 0.05) {
-    return getFallback();
+  if (isOwnPost || distKm < 0.2) {
+    return '0.0 km away';
   }
 
   return `${distKm.toFixed(1)} km away`;

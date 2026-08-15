@@ -4,7 +4,7 @@ import {
   RefreshControl, ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { MessageSquare, Clock, ChevronRight, ArrowLeft } from 'lucide-react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
@@ -37,6 +37,12 @@ export default function ChatsScreen() {
       setRefreshing(false);
     }
   }, [anonymousId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchData();
+    }, [fetchData])
+  );
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -138,7 +144,10 @@ export default function ChatsScreen() {
     return (
       <TouchableOpacity
         style={styles.chatCard}
-        onPress={() => router.push(`/chat/${item._id}` as any)}
+        onPress={() => {
+          setChats(prev => prev.map(c => c._id === item._id ? { ...c, unreadCount: 0 } : c));
+          router.push(`/chat/${item._id}` as any);
+        }}
         activeOpacity={0.85}
       >
         {getAvatar(otherNickname, 46, isOnline)}

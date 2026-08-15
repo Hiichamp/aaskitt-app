@@ -59,26 +59,61 @@ function NotificationHandler() {
   const responseListener = useRef<any>(null);
 
   useEffect(() => {
-    // Handle notification received while app is OPEN (foreground)
-    notifListener.current = Notifications.addNotificationReceivedListener(_notification => {
-      // App is open — notification banner shows automatically, no action needed
-    });
-
-    // Handle tap on notification — works when app is CLOSED, BACKGROUND, or FOREGROUND
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
+    const handleNotificationResponse = (response: any) => {
       try {
-        const data = response.notification.request.content.data as any;
+        const data = response?.notification?.request?.content?.data as any;
         setTimeout(() => {
-          if (data?.groupId) {
+          if (!data) {
+            router.push('/chats');
+            return;
+          }
+
+          // Chat Request -> navigate to /chats (Messages Tab) where pending requests are shown
+          if (data.type === 'chat_request' || data.type === 'chat_requests') {
+            router.push('/chats');
+          }
+          // Direct Chat Message or Accepted Request -> navigate to 1-on-1 chat room or /chats
+          else if (data.type === 'chat' || data.type === 'chat_accepted' || data.chatId) {
+            if (data.chatId) {
+              router.push(`/chat/${data.chatId}`);
+            } else {
+              router.push('/chats');
+            }
+          }
+          // Community Group -> navigate into group
+          else if (data.groupId) {
             router.push(`/community/${data.groupId}`);
-          } else if (data?.postId) {
+          }
+          // Single Post -> navigate to post details
+          else if (data.postId) {
             router.push(`/post/${data.postId}`);
-          } else if (data?.community) {
+          }
+          // Community List
+          else if (data.community) {
             router.push('/community');
+          }
+          // Fallback -> Messages Tab
+          else {
+            router.push('/chats');
           }
         }, 300);
       } catch (err) {
         console.warn('Notification navigation error:', err);
+      }
+    };
+
+    // Handle notification received while app is OPEN (foreground)
+    notifListener.current = Notifications.addNotificationReceivedListener(_notification => {
+      // App is open — notification banner shows automatically
+    });
+
+    // Handle tap on notification when app is in BACKGROUND or FOREGROUND
+    responseListener.current = Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
+
+    // Handle tap on notification when app was KILLED / COLD STARTED
+    Notifications.getLastNotificationResponseAsync().then(response => {
+      if (response) {
+        handleNotificationResponse(response);
       }
     });
 

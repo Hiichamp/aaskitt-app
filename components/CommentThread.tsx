@@ -15,17 +15,17 @@ const SafeAvatar = ({ name, size = 18 }: { name: string; size?: number }) => {
   );
 };
 
-export default function CommentThread({ postId, comments, loading, onNewComment, onMessageUser }) {
+export default function CommentThread({ postId, comments, loading, onNewComment, onMessageUser }: { postId: string, comments: any[], loading: boolean, onNewComment: (c: any) => void, onMessageUser: (u: any) => void }) {
   const { requireName, anonymousId, nickname } = useAuth();
   const [text, setText] = useState('');
-  const [replyingTo, setReplyingTo] = useState(null);
+  const [replyingTo, setReplyingTo] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const map = {};
-  const roots = [];
+  const map: Record<string, any> = {};
+  const roots: any[] = [];
   
-  comments.forEach(c => { map[c._id] = { ...c, replies: [] }; });
-  comments.forEach(c => {
+  (comments || []).forEach((c: any) => { map[c._id] = { ...c, replies: [] }; });
+  (comments || []).forEach((c: any) => {
     if (c.parentComment && map[c.parentComment]) {
       map[c.parentComment].replies.push(map[c._id]);
     } else {
@@ -36,6 +36,7 @@ export default function CommentThread({ postId, comments, loading, onNewComment,
   const handlePostComment = () => {
     if (!text.trim()) return;
     requireName(async () => {
+      if (!anonymousId || !nickname) return;
       setSubmitting(true);
       try {
         const res = await api.addComment(postId, {
@@ -55,7 +56,7 @@ export default function CommentThread({ postId, comments, loading, onNewComment,
     });
   };
 
-  const renderComment = (comment, isReply = false) => {
+  const renderComment = (comment: any, isReply = false) => {
     return (
       <View key={comment._id} style={[styles.commentNode, isReply && styles.replyNode]}>
         <View style={styles.commentHeader}>
@@ -96,7 +97,7 @@ export default function CommentThread({ postId, comments, loading, onNewComment,
 
         {comment.replies.length > 0 && (
           <View style={styles.repliesContainer}>
-            {comment.replies.map(r => renderComment(r, true))}
+            {comment.replies.map((r: any) => renderComment(r, true))}
           </View>
         )}
       </View>

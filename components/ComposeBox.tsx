@@ -1,16 +1,12 @@
 import React, { useState, forwardRef, useImperativeHandle } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  LayoutAnimation, Platform, UIManager, Dimensions,
+  Platform, UIManager, Dimensions,
 } from 'react-native';
-import { Send, X } from 'lucide-react-native';
-
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
 
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
+import { Send, X } from 'lucide-react-native';
 
 const LOCATIONS = [
   { name: 'Ashoknagar',     lat: 17.3850, lng: 78.5280 },
@@ -35,28 +31,26 @@ const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) =
 
   const handleExpand = () => {
     requireName(() => {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setExpanded(true);
     });
   };
 
   const handleCancel = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setExpanded(false);
     setContent('');
   };
 
   const handlePost = async () => {
-    if (!content.trim()) return;
+    if (!content.trim() || !anonymousId || !nickname) return;
     setPosting(true);
     try {
       const res = await api.createPost({
         anonymousId,
         nickname,
         content: content.trim(),
-        latitude: location?.latitude ?? null,
-        longitude: location?.longitude ?? null,
-        locationName: null,
+        latitude: location?.latitude ?? 0,
+        longitude: location?.longitude ?? 0,
+        locationName: undefined,
       });
       onPostCreated(res);
       handleCancel();

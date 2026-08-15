@@ -9,7 +9,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus, Users, ChevronRight, ChevronDown, Search,
   MessageSquare, Eye, TrendingUp, Coins, Shield,
-  GraduationCap, Briefcase, Building2, X, MoreVertical
+  GraduationCap, Briefcase, Building2, X, MoreVertical, Zap
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
@@ -29,7 +29,7 @@ const ALL_VIEW_ALL_COMMUNITIES = [
 ];
 
 // Helper: Calculate real GPS distance or member count fallback (no dummy fake distance)
-const getGroupDistanceText = (group: any, userLocation: any, anonymousId: string) => {
+const getGroupDistanceText = (group: any, userLocation: any, anonymousId: string | null) => {
   const coords = group?.location?.coordinates || group?.latestPost?.location?.coordinates;
   const isOwn = group?.creatorId === anonymousId;
   if (coords && coords.length >= 2 && userLocation?.latitude && userLocation?.longitude) {
@@ -714,6 +714,20 @@ export default function CommunityIndexScreen() {
                 </View>
               </TouchableOpacity>
             ))}
+
+            {/* Monetization Banner Card */}
+            <View style={styles.monetizationCard}>
+              <View style={styles.monetizationHeader}>
+                <Zap size={18} color="#6b21a8" fill="#f3e8ff" />
+                <Text style={styles.monetizationTitle}>Monetize Your Community ⚡</Text>
+              </View>
+              <Text style={styles.monetizationDesc}>
+                Reach 1,000 members in your group to unlock creator earnings, paid memberships & brand sponsorships!
+              </Text>
+              <View style={styles.monetizationBadge}>
+                <Text style={styles.monetizationBadgeText}>🎯 Unlock at 1,000 members</Text>
+              </View>
+            </View>
           </ScrollView>
         </SafeAreaView>
       </Modal>
