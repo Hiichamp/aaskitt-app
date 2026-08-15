@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, FlatList, RefreshControl, ActivityIndicator, TouchableOpacity, ScrollView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MapPin, Plus, Bell, Sparkles, MessageSquare, Eye, ArrowRight } from 'lucide-react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -182,8 +182,8 @@ export default function HomeFeed() {
 
   const viewedPosts = useRef(new Set());
   const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 30,
-    minimumViewTime: 100,
+    itemVisiblePercentThreshold: 50,
+    minimumViewTime: 500,
   }).current;
 
   const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
@@ -192,10 +192,7 @@ export default function HomeFeed() {
         const id = viewable.item._id;
         if (!viewedPosts.current.has(id)) {
           viewedPosts.current.add(id);
-          // Increment locally in the list safely without replacing array ref completely if possible
-          setPosts((prev: any) => 
-            prev.map((p: any) => p._id === id ? { ...p, views: (p.views || 0) + 1 } : p)
-          );
+          // Fire view API in background only — NO setPosts() to avoid scroll re-render freeze
           api.incrementView(id).catch(() => {});
         }
       }
@@ -394,6 +391,11 @@ export default function HomeFeed() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#000" />}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={viewabilityConfig}
+          removeClippedSubviews={Platform.OS === 'android'}
+          maxToRenderPerBatch={5}
+          updateCellsBatchingPeriod={100}
+          windowSize={10}
+          initialNumToRender={5}
           ListHeaderComponent={<ComposeBox ref={composeBoxRef} onPostCreated={(p) => flatListRef.current?.scrollToOffset({ offset: 0, animated: true })} />}
           ListEmptyComponent={
             <View style={styles.emptyState}>
