@@ -296,6 +296,7 @@ export default function GroupChatScreen() {
   const [viewingProfile, setViewingProfile] = useState<{ anonymousId: string; nickname: string } | null>(null);
   const [filterTag, setFilterTag] = useState<string | null>(null);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
+  const [webActionItem, setWebActionItem] = useState<any>(null);
 
   const flatListRef = useRef<FlatList>(null);
   const viewedMessages = useRef(new Set<string>());
@@ -555,16 +556,9 @@ export default function GroupChatScreen() {
       return;
     }
 
-    // Only require tag selection if the group actually has tags defined
-    if (availableTags.length > 0 && !selectedTag) {
-      Alert.alert('Select a Tag', 'Please select a category tag before posting.');
-      return;
-    }
-
-
     setSending(true);
     try {
-      await fetch(`${API_URL}/community/${groupId}`, {
+      const res = await fetch(`${API_URL}/community/${groupId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -578,10 +572,25 @@ export default function GroupChatScreen() {
           location: location ? { type: 'Point', coordinates: [location.longitude, location.latitude] } : undefined,
         }),
       });
-      setText('');
-      setSelectedImage(null);
-      setReplyingTo(null);
-      // Keep selectedTag for next message (convenience)
+
+      if (res.ok) {
+        const savedMsg = await res.json();
+        setMessages(prev => {
+          if (prev.some(m => m._id === savedMsg._id)) return prev;
+          return [...prev, savedMsg];
+        });
+        setText('');
+        setSelectedImage(null);
+        setReplyingTo(null);
+        // If user posted without tag (or with different tag) while a top filter is active, reset to All
+        if (filterTag && (!selectedTag || selectedTag.toLowerCase() !== filterTag.toLowerCase())) {
+          setFilterTag(null);
+        }
+        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        Alert.alert('Error', errData.error || 'Failed to send message.');
+      }
     } catch {
       Alert.alert('Error', 'Failed to send message.');
     } finally {
@@ -590,7 +599,19 @@ export default function GroupChatScreen() {
   };
 
   const handleModDeleteMsg = (msgId: string) => {
-    Alert.alert('Delete Message', 'Delete this message?', [
+    if (Platform.OS === 'web') {
+      const confirmDelete = window.confirm('Delete this message?');
+      if (confirmDelete) {
+        fetch(`${API_URL}/groups/${groupId}/messages/${msgId}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requesterId: anonymousId, anonymousId }),
+        }).catch(() => {});
+      }
+      return;
+    }
+
+    Alert.alert('Delete Message', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -619,6 +640,18 @@ export default function GroupChatScreen() {
   };
 
   const handleModBan = (targetId: string, targetNickname: string) => {
+    if (Platform.OS === 'web') {
+      const confirmBan = window.confirm(`Ban ${targetNickname}? They will be removed from this group.`);
+      if (confirmBan) {
+        fetch(`${API_URL}/groups/${groupId}/ban`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requesterId: anonymousId, targetId }),
+        }).then(() => alert(`${targetNickname} has been banned.`)).catch(() => {});
+      }
+      return;
+    }
+
     Alert.alert(`Ban ${targetNickname}?`, 'They will be removed from this group and cannot send messages.', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -635,6 +668,18 @@ export default function GroupChatScreen() {
   };
 
   const handleDeleteGroup = () => {
+    if (Platform.OS === 'web') {
+      const confirmDelete = window.confirm('This will permanently delete the group and all messages. Are you sure?');
+      if (confirmDelete) {
+        fetch(`${API_URL}/groups/${groupId}`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ requesterId: anonymousId }),
+        }).then(() => router.replace('/community')).catch(() => {});
+      }
+      return;
+    }
+
     Alert.alert('Delete Group', 'This will permanently delete the group and all messages. Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -651,6 +696,11 @@ export default function GroupChatScreen() {
   };
 
   const openMessageActions = (item: any) => {
+    if (Platform.OS === 'web') {
+      setWebActionItem(item);
+      return;
+    }
+
     const isOwn = item.anonymousId === anonymousId;
     if (isOwn) {
       Alert.alert(
@@ -772,11 +822,13 @@ export default function GroupChatScreen() {
             </View>
           </View>
 
-          {/* Top Right: Tag Badge + 3-Dot Menu */}
+          {/* Top Right: Tag Badge (if tag selected) + 3-Dot Menu */}
           <View style={styles.cardHeaderRight}>
-            <View style={styles.tagPillBadge}>
-              <Text style={styles.tagPillText}>{categoryName}</Text>
-            </View>
+            {item.tag ? (
+              <View style={styles.tagPillBadge}>
+                <Text style={styles.tagPillText}>{String(item.tag).replace(/^#/, '')}</Text>
+              </View>
+            ) : null}
             <TouchableOpacity onPress={() => openMessageActions(item)} hitSlop={10} style={{ marginLeft: 6, padding: 4 }}>
               <MoreHorizontal size={18} color="#64748b" />
             </TouchableOpacity>
@@ -1011,7 +1063,7 @@ export default function GroupChatScreen() {
           <View>
             <Text style={styles.headerTitle} numberOfLines={1}>{groupInfo?.name ?? '...'}</Text>
             <Text style={styles.headerSub}>
-              {groupInfo?.members?.length ?? 0} {groupInfo?.members?.length === 1 ? 'member' : 'members'}
+              Active Community
               {isMod ? ' • ✏️ Edit' : ''}
             </Text>
           </View>
@@ -1365,6 +1417,83 @@ export default function GroupChatScreen() {
               />
             </TouchableOpacity>
           </SafeAreaView>
+        </Modal>
+      )}
+
+      {/* Web Action Sheet Modal for 3-Dots Menu */}
+      {Platform.OS === 'web' && webActionItem && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setWebActionItem(null)}>
+          <TouchableOpacity style={styles.profileModalBackdrop} activeOpacity={1} onPress={() => setWebActionItem(null)}>
+            <View style={styles.profileModalSheet} onStartShouldSetResponder={() => true}>
+              <View style={styles.profileModalHandle} />
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a', marginBottom: 12 }}>
+                Options for message by {webActionItem.nickname}
+              </Text>
+
+              {webActionItem.anonymousId === anonymousId ? (
+                <>
+                  <TouchableOpacity
+                    style={{ paddingVertical: 12, paddingHorizontal: 16, width: '100%', backgroundColor: '#f1f5f9', borderRadius: 12, marginBottom: 8, alignItems: 'center' }}
+                    onPress={() => {
+                      const item = webActionItem;
+                      setWebActionItem(null);
+                      handleEditMsg(item);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#0f172a' }}>✏️ Edit Message</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ paddingVertical: 12, paddingHorizontal: 16, width: '100%', backgroundColor: '#fef2f2', borderRadius: 12, marginBottom: 8, alignItems: 'center' }}
+                    onPress={() => {
+                      const id = webActionItem._id;
+                      setWebActionItem(null);
+                      handleModDeleteMsg(id);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#ef4444' }}>🗑️ Delete Message</Text>
+                  </TouchableOpacity>
+                </>
+              ) : isMod ? (
+                <>
+                  <TouchableOpacity
+                    style={{ paddingVertical: 12, paddingHorizontal: 16, width: '100%', backgroundColor: '#fef2f2', borderRadius: 12, marginBottom: 8, alignItems: 'center' }}
+                    onPress={() => {
+                      const id = webActionItem._id;
+                      setWebActionItem(null);
+                      handleModDeleteMsg(id);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#ef4444' }}>🗑️ Delete Message</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ paddingVertical: 12, paddingHorizontal: 16, width: '100%', backgroundColor: '#fef2f2', borderRadius: 12, marginBottom: 8, alignItems: 'center' }}
+                    onPress={() => {
+                      const targetId = webActionItem.anonymousId;
+                      const nick = webActionItem.nickname;
+                      setWebActionItem(null);
+                      handleModBan(targetId, nick);
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#ef4444' }}>🚫 Ban User</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <TouchableOpacity
+                  style={{ paddingVertical: 12, paddingHorizontal: 16, width: '100%', backgroundColor: '#fef2f2', borderRadius: 12, marginBottom: 8, alignItems: 'center' }}
+                  onPress={() => {
+                    setWebActionItem(null);
+                    alert('Thank you for keeping the community safe. Message reported.');
+                  }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '700', color: '#ef4444' }}>🛡️ Report Message</Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity style={{ paddingVertical: 10, marginTop: 4 }} onPress={() => setWebActionItem(null)}>
+                <Text style={{ fontSize: 14, fontWeight: '700', color: '#64748b' }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
         </Modal>
       )}
     </SafeAreaView>

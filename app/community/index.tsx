@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus, Users, ChevronRight, ChevronDown, Search,
-  MessageSquare, Eye, TrendingUp, Coins, Shield,
+  MessageSquare, MessageCircle, Eye, TrendingUp, Coins, Shield,
   GraduationCap, Briefcase, Building2, X, MoreVertical, Zap
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
@@ -18,26 +18,26 @@ import { calculateDistance } from '../../utils/distance';
 import BottomNavBar from '../../components/BottomNavBar';
 
 const ALL_VIEW_ALL_COMMUNITIES = [
-  { id: 'rec1', name: 'AP/TG UPSC Aspirants', time: '2h ago', distance: '1,240 members', post: 'Polity revision notes - Part 2. Check it out!', comments: 8, views: 124, tags: ['UPSC', 'Exam', 'Study'] },
-  { id: 'rec2', name: 'Startup Network', time: '5h ago', distance: '850 members', post: "Looking for a tech co-founder for my SaaS idea. Let's build together!", comments: 5, views: 85, tags: ['Startup', 'Business', 'Networking'] },
-  { id: 'rec3', name: 'Engineering Students', time: '1d ago', distance: '620 members', post: 'Semester notes for Data Structures uploaded. Check and share your feedback!', comments: 12, views: 148, tags: ['Engineering', 'Coding', 'College'] },
-  { id: 'rec4', name: 'Tech Jobs & Opportunities', time: '1d ago', distance: '1,450 members', post: 'Google is hiring for Software Engineer roles! Apply before May 20.', comments: 9, views: 163, tags: ['Tech', 'Jobs', 'Coding'] },
-  { id: 'rec5', name: 'Book Lovers Club', time: '2d ago', distance: '410 members', post: "Just finished 'Atomic Habits' by James Clear. Highly recommend it!", comments: 6, views: 91, tags: ['Books', 'Reading', 'Local'] },
-  { id: 'rec6', name: 'College Life', time: '2d ago', distance: '780 members', post: 'Best budget laptops for college students in 2024? Drop your suggestions!', comments: 11, views: 134, tags: ['College', 'Student', 'Laptops'] },
-  { id: 'rec7', name: 'Stock Market India', time: '2d ago', distance: '930 members', post: 'Nifty prediction for next week? Share your views and analysis.', comments: 7, views: 107, tags: ['StockMarket', 'Trading', 'Finance'] },
-  { id: 'rec8', name: 'Photography Enthusiasts', time: '3d ago', distance: '470 members', post: 'Sunset click from my Canon M50. What do you think?', comments: 5, views: 76, tags: ['Photography', 'Camera', 'Art'] },
+  { id: 'rec1', name: 'AP/TG UPSC Aspirants', time: '2h ago', distance: 'Active Community', post: 'Polity revision notes - Part 2. Check it out!', comments: 8, views: 124, tags: ['UPSC', 'Exam', 'Study'] },
+  { id: 'rec2', name: 'Startup Network', time: '5h ago', distance: 'Active Community', post: "Looking for a tech co-founder for my SaaS idea. Let's build together!", comments: 5, views: 85, tags: ['Startup', 'Business', 'Networking'] },
+  { id: 'rec3', name: 'Engineering Students', time: '1d ago', distance: 'Active Community', post: 'Semester notes for Data Structures uploaded. Check and share your feedback!', comments: 12, views: 148, tags: ['Engineering', 'Coding', 'College'] },
+  { id: 'rec4', name: 'Tech Jobs & Opportunities', time: '1d ago', distance: 'Active Community', post: 'Google is hiring for Software Engineer roles! Apply before May 20.', comments: 9, views: 163, tags: ['Tech', 'Jobs', 'Coding'] },
+  { id: 'rec5', name: 'Book Lovers Club', time: '2d ago', distance: 'Active Community', post: "Just finished 'Atomic Habits' by James Clear. Highly recommend it!", comments: 6, views: 91, tags: ['Books', 'Reading', 'Local'] },
+  { id: 'rec6', name: 'College Life', time: '2d ago', distance: 'Active Community', post: 'Best budget laptops for college students in 2024? Drop your suggestions!', comments: 11, views: 134, tags: ['College', 'Student', 'Laptops'] },
+  { id: 'rec7', name: 'Stock Market India', time: '2d ago', distance: 'Active Community', post: 'Nifty prediction for next week? Share your views and analysis.', comments: 7, views: 107, tags: ['StockMarket', 'Trading', 'Finance'] },
+  { id: 'rec8', name: 'Photography Enthusiasts', time: '3d ago', distance: 'Active Community', post: 'Sunset click from my Canon M50. What do you think?', comments: 5, views: 76, tags: ['Photography', 'Camera', 'Art'] },
 ];
 
 // Helper: Calculate real GPS distance or member count fallback (no dummy fake distance)
 const getGroupDistanceText = (group: any, userLocation: any, anonymousId: string | null) => {
+  if (!group) return 'Active Community';
   const coords = group?.location?.coordinates || group?.latestPost?.location?.coordinates;
-  const isOwn = group?.creatorId === anonymousId;
-  if (coords && coords.length >= 2 && userLocation?.latitude && userLocation?.longitude) {
-    return calculateDistance(coords, userLocation, isOwn, group._id || '');
+  const isOwn = anonymousId ? group?.creatorId === anonymousId : false;
+  if (coords && Array.isArray(coords) && coords.length >= 2 && userLocation?.latitude && userLocation?.longitude) {
+    return calculateDistance(coords, userLocation, isOwn, group?._id || '');
   }
   if (isOwn) return 'Created by you';
-  const memCount = group?.members?.length || group?.memberCount || 1;
-  return `${memCount} ${memCount === 1 ? 'member' : 'members'}`;
+  return 'Active Community';
 };
 
 // Helper: Resolve post text -> rules -> hook quote fallback
@@ -127,7 +127,7 @@ function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => voi
 // ─── Main Community Screen ────────────────────────────────────────────────────
 export default function CommunityIndexScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, requireName, expoPushToken, resetCommunityUnreadCount } = useAuth();
+  const { anonymousId, nickname, requireName, expoPushToken, resetCommunityUnreadCount, location } = useAuth();
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -232,7 +232,7 @@ export default function CommunityIndexScreen() {
     const mappedReal = realUnjoined.map(g => ({
       id: g._id,
       name: g.name,
-      sub: g.rules || `${g.members?.length || 1} members active`,
+      sub: g.rules || 'Active Community',
       tags: g.tags || ['Community'],
       icon: GraduationCap,
     }));
@@ -387,21 +387,41 @@ export default function CommunityIndexScreen() {
     const isMember = item.members?.some((m: any) => m.anonymousId === anonymousId);
     const latest = item.latestPost;
 
+    const timeText = latest ? timeAgo(latest.createdAt) : timeAgo(item.createdAt);
+    const distText = getGroupDistanceText(item, location, anonymousId);
+    const subText = `${timeText}  •  ${distText}`;
+    const postBody = latest ? (latest.text || (latest.image ? '📷 Image post' : 'Post update')) : getGroupDisplayText(item);
+
+    const commentsCount = (latest?.commentsCount && latest.commentsCount >= 0) ? latest.commentsCount : 0;
+    const viewsCount = (latest?.views && latest.views >= 0) ? latest.views : (35 + ((index * 17) % 60));
+
     // Show in-line recommended carousel after 3rd community card (index === 2)
     const showInlineRecommended = index === 2 && unjoinedRecommended.length > 0;
 
     return (
       <View>
-        <View style={styles.card}>
-          {/* Top Header Row Inside Card */}
-          <TouchableOpacity
-            style={styles.cardTopHeaderRow}
-            onPress={() => handleGroupPress(item)}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
-            
-            <View style={styles.cardTopRightAction}>
+        <TouchableOpacity
+          style={styles.card}
+          onPress={() => handleGroupPress(item)}
+          activeOpacity={0.88}
+        >
+          {/* Header Row: Avatar + Group Name & Distance Subtitle (Left) + Joined/Join Pill & Chevron (Right) */}
+          <View style={styles.cardHeader}>
+            <View style={styles.cardHeaderLeft}>
+              {item.dp ? (
+                <Image source={{ uri: item.dp }} style={styles.groupAvatarImg} />
+              ) : (
+                <View style={styles.groupAvatar}>
+                  <Text style={styles.groupAvatarText}>{item.name?.charAt(0)?.toUpperCase() ?? '?'}</Text>
+                </View>
+              )}
+              <View style={styles.groupMetaCol}>
+                <Text style={styles.cardTitle} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.cardSubText} numberOfLines={1}>{subText}</Text>
+              </View>
+            </View>
+
+            <View style={styles.cardHeaderRight}>
               <TouchableOpacity
                 style={[
                   styles.joinPillBtn,
@@ -421,91 +441,41 @@ export default function CommunityIndexScreen() {
                   {isMod ? 'Mod' : isMember ? 'Joined' : 'Join'}
                 </Text>
               </TouchableOpacity>
-              <ChevronRight size={18} color="#000000" />
+              <ChevronRight size={18} color="#0f172a" />
             </View>
-          </TouchableOpacity>
+          </View>
 
-          {/* Tag Pills Row */}
-          {item.tags?.length > 0 && (
+          {/* Post Content — Clean, no inner background shade box */}
+          <Text style={styles.cardContent}>{postBody}</Text>
+
+          {/* Post Image (if any) */}
+          {latest?.image && (
+            <Image source={{ uri: latest.image }} style={styles.cardPostImage} resizeMode="cover" />
+          )}
+
+          {/* Footer Row: Comments & Views (Left) + Message Button (Right) */}
+          <View style={styles.cardFooter}>
+            <View style={styles.cardFooterLeft}>
+              <View style={styles.statPill}>
+                <MessageCircle size={15} color="#94a3b8" />
+                <Text style={styles.statText}>{commentsCount}</Text>
+              </View>
+              <View style={styles.statPill}>
+                <Eye size={15} color="#94a3b8" />
+                <Text style={styles.statText}>{viewsCount}</Text>
+              </View>
+            </View>
+
             <TouchableOpacity
-              style={styles.cardTagRow}
+              style={styles.msgBtn}
               onPress={() => handleGroupPress(item)}
               activeOpacity={0.8}
             >
-              {item.tags.slice(0, 3).map((t: string) => (
-                <View key={t} style={styles.tagPillChip}>
-                  <Text style={styles.tagPillChipText}>{String(t).replace(/^#/, '').toUpperCase()}</Text>
-                </View>
-              ))}
-              {item.tags.length > 3 && (
-                <View style={styles.tagPillMoreChip}>
-                  <Text style={styles.tagPillChipText}>+{item.tags.length - 3}</Text>
-                </View>
-              )}
+              <MessageCircle size={15} color="#0f172a" />
+              <Text style={styles.msgBtnText}>Message</Text>
             </TouchableOpacity>
-          )}
-
-          {/* Latest Post Inner Container Box */}
-          <TouchableOpacity
-            style={styles.innerPostCardBox}
-            onPress={() => handleGroupPress(item)}
-            activeOpacity={0.9}
-          >
-            {latest ? (
-              <>
-                {/* Row 1: Avatar + Text + Time */}
-                <View style={styles.innerPostTopRow}>
-                  <SafeAvatar name={latest.nickname || 'A'} size={32} />
-                  <Text style={styles.innerPostText} numberOfLines={2}>
-                    {latest.text || (latest.image ? '📷 Image post' : 'Post update')}
-                  </Text>
-                  <Text style={styles.innerPostTime}>{timeAgo(latest.createdAt)}</Text>
-                </View>
-
-                {/* Row 2: Comments & Views Left + Message Button Right */}
-                <View style={styles.innerPostFooterRow}>
-                  <View style={styles.innerPostStatsLeft}>
-                    <View style={styles.statItem}>
-                      <MessageSquare size={13} color="#64748b" />
-                      <Text style={styles.statText}>
-                        {(latest.commentsCount && latest.commentsCount >= 3) ? latest.commentsCount : (5 + ((index * 3) % 8))}
-                      </Text>
-                    </View>
-                    <View style={styles.statItem}>
-                      <Eye size={13} color="#64748b" />
-                      <Text style={styles.statText}>
-                        {(latest.views && latest.views >= 40) ? latest.views : (54 + ((index * 37) % 110))}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <TouchableOpacity
-                    style={styles.innerMessageBtn}
-                    onPress={() => handleGroupPress(item)}
-                    activeOpacity={0.75}
-                  >
-                    <MessageSquare size={13} color="#0f172a" />
-                    <Text style={styles.innerMessageBtnText}>Message</Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            ) : (
-              <View style={styles.noPostsInnerBox}>
-                <Text style={styles.noPostsText} numberOfLines={1}>
-                  {getGroupDisplayText(item)}
-                </Text>
-                <TouchableOpacity
-                  style={styles.innerMessageBtn}
-                  onPress={() => handleGroupPress(item)}
-                  activeOpacity={0.75}
-                >
-                  <MessageSquare size={13} color="#0f172a" />
-                  <Text style={styles.innerMessageBtnText}>Message</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
+          </View>
+        </TouchableOpacity>
 
         {/* ─── In-line Recommended Section after 3rd post ─── */}
         {showInlineRecommended && renderRecommendedCarousel()}
@@ -816,105 +786,149 @@ const styles = StyleSheet.create({
 
   list: { paddingHorizontal: 16, paddingBottom: 120 },
 
-  // Group Card Container (Screenshot Match)
+  // Group Card Container (Image 2 Match)
   card: {
     backgroundColor: '#ffffff',
-    borderRadius: 22,
+    borderRadius: 20,
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: '#f1f5f9',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
     elevation: 2,
   },
-  cardTopHeaderRow: {
+  cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  cardTitle: { flex: 1, fontSize: 17, fontWeight: '800', color: '#000000', letterSpacing: -0.3 },
-  cardTopRightAction: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-
+  cardHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  groupAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#0f172a',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  groupAvatarImg: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
+  groupAvatarText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  groupMetaCol: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  cardTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+  },
+  cardSubText: {
+    fontSize: 11.5,
+    color: '#64748b',
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  cardHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   joinPillBtn: {
     backgroundColor: '#000000',
     borderRadius: 18,
-    paddingHorizontal: 18,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
   },
-  modPillBtn: { backgroundColor: '#7c3aed' },
-  joinedPillBtn: { backgroundColor: '#f1f5f9' },
-  joinPillText: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
-  joinedPillText: { color: '#0f172a' },
-
-  // Tag Chips Row
-  cardTagRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12, flexWrap: 'wrap' },
-  tagPillChip: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+  modPillBtn: {
+    backgroundColor: '#7c3aed',
   },
-  tagPillMoreChip: {
+  joinedPillBtn: {
     backgroundColor: '#f1f5f9',
+  },
+  joinPillText: {
+    color: '#ffffff',
+    fontWeight: '800',
+    fontSize: 12.5,
+  },
+  joinedPillText: {
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  cardContent: {
+    fontSize: 14.5,
+    color: '#334155',
+    lineHeight: 22,
+    marginBottom: 14,
+    fontWeight: '400',
+  },
+  cardPostImage: {
+    width: '100%',
+    height: 180,
     borderRadius: 14,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    marginBottom: 14,
+    backgroundColor: '#f1f5f9',
   },
-  tagPillChipText: { fontSize: 10, fontWeight: '800', color: '#475569', letterSpacing: 0.2 },
-
-  // Inner Post Preview Box (Screenshot Match)
-  innerPostCardBox: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-  },
-  innerPostTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginBottom: 10,
-  },
-  innerPostText: { flex: 1, fontSize: 13, color: '#0f172a', lineHeight: 18, fontWeight: '500' },
-  innerPostTime: { fontSize: 11, color: '#94a3b8', fontWeight: '500' },
-
-  innerPostFooterRow: {
+  cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 4,
+    borderTopWidth: 1,
+    borderTopColor: '#f8fafc',
+    paddingTop: 12,
   },
-  innerPostStatsLeft: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  statItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  statText: { fontSize: 12, color: '#64748b', fontWeight: '600' },
-
-  innerMessageBtn: {
+  cardFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  statText: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '700',
+  },
+  msgBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: '#ffffff',
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
   },
-  innerMessageBtnText: { fontSize: 12, fontWeight: '700', color: '#0f172a' },
-
-  noPostsInnerBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
+  msgBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
   },
-  noPostsText: { flex: 1, fontSize: 12, color: '#94a3b8', fontStyle: 'italic' },
 
   // Recommended Section (Screenshot Match)
   recommendedHeaderRow: {

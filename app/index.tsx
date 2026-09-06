@@ -58,7 +58,7 @@ export default function HomeFeed() {
       const commPosts = targetGroups.slice(0, 3).map((g: any, index: number) => {
         const postObj = g.latestPost || {
           _id: g._id,
-          text: g.rules || `${g.members?.length || 1} members active in this community. Join the conversation!`,
+          text: g.rules || 'Welcome to this community! Join the conversation and start sharing.',
           commentsCount: 6 + (index * 3),
           views: 58 + (index * 45),
           createdAt: g.createdAt || new Date().toISOString(),
