@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, ShieldCheck, LogOut, Pencil, Zap } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
 // Safe avatar component that won't crash if SVG fails to load
@@ -20,7 +20,7 @@ import BottomNavBar from '../components/BottomNavBar';
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, joinedAt, logout, requireName } = useAuth();
+  const { anonymousId, nickname, email, joinedAt, logout, setShowNameModal } = useAuth();
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export default function ProfileScreen() {
   const handleLogout = () => {
     Alert.alert(
       'Log Out',
-      'Are you sure you want to log out? This will generate a new anonymous identity.',
+      'Are you sure you want to log out? This will switch you back to guest mode.',
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Log Out', style: 'destructive', onPress: async () => {
@@ -114,14 +114,36 @@ export default function ProfileScreen() {
                 <View style={styles.anonAvatar} />
               )}
             </View>
-            <Text style={styles.nickname}>{nickname || 'Anonymous'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
+              <Text style={styles.nickname}>{nickname || 'Guest User'}</Text>
+              {nickname && (
+                <TouchableOpacity onPress={() => setShowNameModal(true)} style={{ padding: 4 }}>
+                  <Pencil size={15} color="#64748b" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Email / Google Badge */}
+            {email ? (
+              <View style={styles.emailBadge}>
+                <ShieldCheck size={14} color="#16a34a" />
+                <Text style={styles.emailBadgeText}>{email}</Text>
+              </View>
+            ) : null}
+
             <Text style={styles.joinedAt}>Joined {joinedAt}</Text>
             
             {nickname ? (
               <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+                <LogOut size={14} color="#ef4444" style={{ marginRight: 4 }} />
                 <Text style={styles.logoutText}>Log Out</Text>
               </TouchableOpacity>
-            ) : null}
+            ) : (
+              <TouchableOpacity style={styles.signInBtn} onPress={() => setShowNameModal(true)}>
+                <Zap size={15} color="#ffffff" style={{ marginRight: 6 }} />
+                <Text style={styles.signInBtnText}>Sign In with Google</Text>
+              </TouchableOpacity>
+            )}
 
             <Text style={styles.sectionTitle}>My Posts</Text>
           </View>
@@ -189,7 +211,55 @@ const styles = StyleSheet.create({
   nickname: { fontSize: 24, fontWeight: '800', color: '#0f172a', marginBottom: 4 },
   joinedAt: { fontSize: 13, color: '#64748b', fontWeight: '600', marginBottom: 12 },
   
-  logoutBtn: { paddingVertical: 8, paddingHorizontal: 20, backgroundColor: '#fef2f2', borderRadius: 20, borderWidth: 1, borderColor: '#fecaca', marginBottom: 24 },
+  emailBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f0fdf4',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+    marginTop: 6,
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: '#dcfce7',
+  },
+  emailBadgeText: {
+    fontSize: 12,
+    color: '#16a34a',
+    fontWeight: '700',
+  },
+  signInBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#000000',
+    paddingVertical: 10,
+    paddingHorizontal: 22,
+    borderRadius: 22,
+    marginTop: 4,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  signInBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+    backgroundColor: '#fef2f2',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    marginBottom: 20,
+  },
   logoutText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
   
   sectionTitle: { fontSize: 16, fontWeight: '800', color: '#0f172a', alignSelf: 'flex-start', marginLeft: 16, marginBottom: 12 },

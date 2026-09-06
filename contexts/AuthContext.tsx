@@ -22,6 +22,7 @@ Notifications.setNotificationHandler({
 type AuthContextType = {
   anonymousId: string | null;
   nickname: string | null;
+  email: string | null;
   location: { latitude: number, longitude: number } | null;
   socket: Socket | null;
   joinedAt: string | null;
@@ -29,6 +30,8 @@ type AuthContextType = {
   setShowNameModal: (v: boolean) => void;
   requireName: (callback: () => void) => void;
   saveNickname: (name: string) => Promise<void>;
+  googleLogin: (userInfo: { email: string; googleId?: string; name?: string; photoUrl?: string }) => Promise<{ success: boolean; error?: string; isNewUser?: boolean }>;
+  updateUserNickname: (newName: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   expoPushToken: string | null;
   ready: boolean;
@@ -41,6 +44,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [anonymousId, setAnonymousId] = useState<string | null>(null);
   const [nickname, setNickname] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
   const [location, setLocation] = useState<{ latitude: number, longitude: number } | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [joinedAt, setJoinedAt] = useState<string | null>(null);
@@ -82,6 +86,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const storedName = await AsyncStorage.getItem('nickname');
         if (storedName) {
           setNickname(storedName);
+        }
+
+        const storedEmail = await AsyncStorage.getItem('email');
+        if (storedEmail) {
+          setEmail(storedEmail);
         }
 
         try {
@@ -175,6 +184,79 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  const googleLogin = async (userInfo: { email: string; googleId?: string; name?: string; photoUrl?: string }) => {
+    try {
+      const res = await api.loginWithGoogle({
+        ...userInfo,
+        currentAnonymousId: anonymousId || undefined,
+      });
+
+      if (res.error) {
+        return { success: false, error: res.error };
+      }
+
+      if (res.anonymousId && res.nickname) {
+        const formattedJoin = res.createdAt
+          ? new Date(res.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+          : (joinedAt || 'Recently');
+
+        await AsyncStorage.setItem('anonymousId', res.anonymousId);
+        await AsyncStorage.setItem('nickname', res.nickname);
+        if (res.email) await AsyncStorage.setItem('email', res.email);
+        await AsyncStorage.setItem('joinedAt', formattedJoin);
+
+        setAnonymousId(res.anonymousId);
+        setNickname(res.nickname);
+        setEmail(res.email || userInfo.email);
+        setJoinedAt(formattedJoin);
+
+        // Reconnect socket with restored / newly assigned identity
+        try {
+          if (socket) socket.disconnect();
+          const s = initSocket(res.anonymousId);
+          setSocket(s);
+        } catch (socketErr) {
+          console.warn('Socket reconnect error:', socketErr);
+        }
+
+        // Register push token for restored identity
+        if (expoPushToken) {
+          api.savePushToken(res.anonymousId, expoPushToken).catch(() => {});
+        }
+        api.ping(res.anonymousId).catch(() => {});
+
+        setShowNameModal(false);
+
+        if (pendingCallback) {
+          pendingCallback();
+          setPendingCallback(null);
+        }
+
+        return { success: true, isNewUser: res.isNewUser };
+      }
+
+      return { success: false, error: 'Failed to authenticate user.' };
+    } catch (err: any) {
+      console.error('Google login error:', err);
+      return { success: false, error: err.message || 'Network error during Google Sign-In.' };
+    }
+  };
+
+  const updateUserNickname = async (newName: string) => {
+    if (!anonymousId) return { success: false, error: 'User not initialized' };
+    try {
+      const res = await api.updateNickname(anonymousId, newName);
+      if (res.nickname) {
+        await AsyncStorage.setItem('nickname', res.nickname);
+        setNickname(res.nickname);
+        return { success: true };
+      }
+      return { success: false, error: res.error || 'Failed to update nickname' };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Network error' };
+    }
+  };
+
   const saveNickname = async (name: string) => {
     if (!anonymousId) return;
     try {
@@ -201,6 +283,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = async () => {
     await AsyncStorage.removeItem('anonymousId');
     await AsyncStorage.removeItem('nickname');
+    await AsyncStorage.removeItem('email');
     await AsyncStorage.removeItem('joinedAt');
     
     // Auto-generate new identity immediately
@@ -213,6 +296,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setAnonymousId(newId);
     setJoinedAt(newJoinDate);
     setNickname(null);
+    setEmail(null);
     
     try {
       if (socket) socket.disconnect();
@@ -223,7 +307,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <AuthContext.Provider value={{
-      anonymousId, nickname, location, socket, joinedAt, showNameModal, setShowNameModal, requireName, saveNickname, logout, expoPushToken, ready,
+      anonymousId, nickname, email, location, socket, joinedAt, showNameModal, setShowNameModal, requireName, saveNickname, googleLogin, updateUserNickname, logout, expoPushToken, ready,
       communityUnreadCount, resetCommunityUnreadCount
     }}>
       {children}
