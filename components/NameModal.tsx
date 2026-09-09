@@ -44,16 +44,27 @@ export default function NameModal() {
   const [loading, setLoading] = useState(false);
   const [isEditingNick, setIsEditingNick] = useState(false);
   const [customNick, setCustomNick] = useState(nickname || '');
+  const [showWebInput, setShowWebInput] = useState(false);
+  const [webEmail, setWebEmail] = useState('');
 
   React.useEffect(() => {
     if (showNameModal) {
       setCustomNick(nickname || '');
       setIsEditingNick(false);
+      setShowWebInput(false);
+      setWebEmail('');
     }
   }, [showNameModal, nickname]);
 
-  // Direct 1-Tap Google Sign-In Action
+  // Main Google Sign-In Action
   const handleGoogleSignIn = async () => {
+    // 1. Web Platform handler (prevents RNGoogleSignIn native crash on Web/Vercel)
+    if (Platform.OS === 'web') {
+      setShowWebInput(true);
+      return;
+    }
+
+    // 2. Native Mobile Platform handler (Android / iOS)
     setLoading(true);
     try {
       if (GoogleSignin) {
@@ -91,11 +102,37 @@ export default function NameModal() {
           Alert.alert('Google Sign-In', nativeErr?.message || 'Google Sign-In error on this device.');
         }
       } else {
-        Alert.alert('Google Sign-In', 'Google Sign-In requires native Play Services. Please run on Android/iOS build.');
+        Alert.alert('Google Sign-In', 'Google Sign-In requires native Play Services on mobile.');
       }
     } catch (err: any) {
       console.error('Sign-in error:', err);
       Alert.alert('Error', err?.message || 'Authentication error.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Submit email on Web
+  const handleWebEmailSubmit = async () => {
+    if (!webEmail.trim()) return;
+    const cleanMail = webEmail.trim().toLowerCase();
+    if (!cleanMail.includes('@') || !cleanMail.includes('.')) {
+      Alert.alert('Invalid Email', 'Please enter a valid Google email address.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await googleLogin({
+        email: cleanMail,
+        name: cleanMail.split('@')[0],
+      });
+
+      if (!res.success) {
+        Alert.alert('Error', res.error || 'Authentication failed.');
+      }
+    } catch (err: any) {
+      Alert.alert('Error', err?.message || 'Network error.');
     } finally {
       setLoading(false);
     }
@@ -231,25 +268,50 @@ export default function NameModal() {
                     </View>
                   </View>
 
-                  {/* Direct 1-Tap Google Sign-In Button */}
-                  <TouchableOpacity
-                    style={styles.googleBtn}
-                    onPress={handleGoogleSignIn}
-                    disabled={loading}
-                    activeOpacity={0.88}
-                  >
-                    {loading ? (
-                      <ActivityIndicator size="small" color="#0f172a" />
-                    ) : (
-                      <View style={styles.googleBtnContent}>
-                        {/* Google 'G' Symbol */}
-                        <View style={styles.googleSymbolBox}>
-                          <Text style={{ fontSize: 18, fontWeight: '900', color: '#4285F4' }}>G</Text>
-                        </View>
-                        <Text style={styles.googleBtnText}>Continue with Google</Text>
+                  {/* Direct 1-Tap Google Sign-In Button (or Web Sign-in) */}
+                  {showWebInput ? (
+                    <View style={styles.webInputBox}>
+                      <Text style={styles.webInputLabel}>Enter your Google / Email to continue on Web:</Text>
+                      <View style={styles.webInputRow}>
+                        <TextInput
+                          style={styles.webInput}
+                          placeholder="your.email@gmail.com"
+                          placeholderTextColor="#94a3b8"
+                          value={webEmail}
+                          onChangeText={setWebEmail}
+                          autoCapitalize="none"
+                          keyboardType="email-address"
+                          autoFocus
+                        />
+                        <TouchableOpacity
+                          style={[styles.webSubmitBtn, (!webEmail.trim() || loading) && { opacity: 0.5 }]}
+                          onPress={handleWebEmailSubmit}
+                          disabled={!webEmail.trim() || loading}
+                        >
+                          {loading ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.webSubmitText}>Sign In</Text>}
+                        </TouchableOpacity>
                       </View>
-                    )}
-                  </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.googleBtn}
+                      onPress={handleGoogleSignIn}
+                      disabled={loading}
+                      activeOpacity={0.88}
+                    >
+                      {loading ? (
+                        <ActivityIndicator size="small" color="#0f172a" />
+                      ) : (
+                        <View style={styles.googleBtnContent}>
+                          {/* Google 'G' Symbol */}
+                          <View style={styles.googleSymbolBox}>
+                            <Text style={{ fontSize: 18, fontWeight: '900', color: '#4285F4' }}>G</Text>
+                          </View>
+                          <Text style={styles.googleBtnText}>Continue with Google</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  )}
 
                   {/* Skip / Continue as Guest */}
                   <TouchableOpacity
@@ -387,6 +449,50 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0f172a',
     letterSpacing: -0.2,
+  },
+
+  // Web Input Styling
+  webInputBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    marginBottom: 14,
+  },
+  webInputLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 8,
+  },
+  webInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  webInput: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13.5,
+    color: '#0f172a',
+  },
+  webSubmitBtn: {
+    backgroundColor: '#000000',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  webSubmitText: {
+    color: '#ffffff',
+    fontWeight: '800',
+    fontSize: 13,
   },
 
   skipBtn: {
