@@ -55,8 +55,7 @@
         }
       ],
       "expo-font",
-      "expo-notifications",
-      "@react-native-google-signin/google-signin"
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,30 +1,6 @@
 import { API_URL } from '../constants/config';
 
 export const api = {
-  loginWithGoogle: async (data: {
-    email: string;
-    googleId?: string;
-    name?: string;
-    photoUrl?: string;
-    currentAnonymousId?: string;
-  }) => {
-    const res = await fetch(`${API_URL}/auth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    return res.json();
-  },
-
-  updateNickname: async (anonymousId: string, newNickname: string) => {
-    const res = await fetch(`${API_URL}/auth/nickname`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ anonymousId, newNickname }),
-    });
-    return res.json();
-  },
-
   registerAnonymous: async (anonymousId: string, requestedNickname: string) => {
     const res = await fetch(`${API_URL}/auth/anonymous`, {
       method: 'POST',
