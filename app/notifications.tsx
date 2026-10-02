@@ -293,10 +293,9 @@ export default function NotificationsScreen() {
 
       <BottomNavBar
         activeTab="none"
-        onHomePress={() => router.push('/')}
-        onComposePress={() => router.push('/')}
-        onChatsPress={() => router.push('/chats')}
+        onHomePress={() => router.push('/home')}
         onCommunityPress={() => router.push('/community')}
+        onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')}
       />
     </SafeAreaView>
@@ -321,7 +320,7 @@ const styles = StyleSheet.create({
   backBtn: { padding: 4 },
 
   // Section
-  listContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120 },
+  listContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 120, maxWidth: 960, width: '100%', alignSelf: 'center' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, marginTop: 4 },
   sectionHeaderText: { fontSize: 12, fontWeight: '800', color: '#94a3b8', letterSpacing: 1, textTransform: 'uppercase', marginRight: 10 },
   sectionLine: { flex: 1, height: 1, backgroundColor: '#e2e8f0' },

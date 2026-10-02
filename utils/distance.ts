@@ -4,23 +4,10 @@ export const calculateDistance = (
   isOwnPost: boolean = false,
   seedId: string = ''
 ): string => {
-  const getFallback = () => {
-    if (isOwnPost) return '0.0 km away';
-    const num = seedId ? (seedId.charCodeAt(seedId.length - 1) % 15) / 10 + 0.8 : 1.2;
-    return `${num.toFixed(1)} km away`;
-  };
+  if (isOwnPost) return '0.0 km (You)';
 
   if (!postCoords || postCoords.length < 2 || !userLocation) {
-    return getFallback();
-  }
-
-  // Check if either coordinate set is the default fallback (Hyderabad: 17.3850, 78.4867)
-  const isDefaultUserLoc = Math.abs(userLocation.latitude - 17.3850) < 0.005 && Math.abs(userLocation.longitude - 78.4867) < 0.005;
-  const isDefaultPostCoords = Math.abs(postCoords[1] - 17.3850) < 0.005 && Math.abs(postCoords[0] - 78.4867) < 0.005;
-
-  // If one side has real GPS and the other side is using default fallback coordinates, distance calculation is invalid!
-  if (isDefaultUserLoc || isDefaultPostCoords) {
-    return getFallback();
+    return 'Nearby';
   }
 
   const R = 6371; // Earth radius in km
@@ -37,12 +24,51 @@ export const calculateDistance = (
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const distKm = R * c;
 
-  if (isOwnPost || distKm < 0.2) {
-    return '0.0 km away';
+  if (distKm < 0.2) {
+    return 'Nearby (<200m)';
+  }
+
+  if (distKm > 50) {
+    return `${Math.round(distKm)} km away`;
   }
 
   return `${distKm.toFixed(1)} km away`;
 };
 
+export const getNumericDistanceKm = (
+  coords?: number[] | { latitude: number; longitude: number } | null,
+  userLocation?: { latitude: number; longitude: number } | null
+): number | null => {
+  if (!coords || !userLocation) return null;
+  let lat: number;
+  let lng: number;
 
+  if (Array.isArray(coords)) {
+    if (coords.length < 2) return null;
+    lng = coords[0];
+    lat = coords[1];
+  } else if (typeof coords === 'object' && 'latitude' in coords && 'longitude' in coords) {
+    lat = coords.latitude;
+    lng = coords.longitude;
+  } else {
+    return null;
+  }
 
+  if (isNaN(lat) || isNaN(lng) || isNaN(userLocation.latitude) || isNaN(userLocation.longitude)) {
+    return null;
+  }
+
+  const R = 6371; // Earth radius in km
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+
+  const lat1 = toRad(userLocation.latitude);
+  const lat2 = toRad(lat);
+  const dLat = toRad(lat - userLocation.latitude);
+  const dLng = toRad(lng - userLocation.longitude);
+
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};

@@ -9,6 +9,7 @@ import { MessageSquare, Clock, ChevronRight, ArrowLeft } from 'lucide-react-nati
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 import { timeAgo } from '../utils/time';
+import BottomNavBar from '../components/BottomNavBar';
 
 export default function ChatsScreen() {
   const router = useRouter();
@@ -243,6 +244,14 @@ export default function ChatsScreen() {
           }
         />
       )}
+
+      <BottomNavBar
+        activeTab="chats"
+        onHomePress={() => router.push('/home')}
+        onCommunityPress={() => router.push('/community')}
+        onChatsPress={() => {}}
+        onProfilePress={() => router.push('/profile')}
+      />
     </SafeAreaView>
   );
 }
@@ -259,13 +268,13 @@ const styles = StyleSheet.create({
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '900', color: '#0f172a', letterSpacing: -0.3 },
 
-  tabRow: { flexDirection: 'row', gap: 10, padding: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  tabRow: { flexDirection: 'row', gap: 10, padding: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9', maxWidth: 960, width: '100%', alignSelf: 'center' },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, borderRadius: 12, backgroundColor: '#f1f5f9' },
   tabActive: { backgroundColor: '#0f172a' },
   tabText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
   tabTextActive: { color: '#fff' },
 
-  list: { padding: 14, paddingBottom: 120 },
+  list: { padding: 14, paddingBottom: 120, maxWidth: 960, width: '100%', alignSelf: 'center' },
 
   avatar: { backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' },
   avatarText: { color: '#fff', fontWeight: '800' },

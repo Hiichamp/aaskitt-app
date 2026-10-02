@@ -33,15 +33,15 @@ export default function PostScreen() {
   }, [id]);
 
   const handleDelete = () => {
-    router.replace('/');
+    router.replace('/community');
   };
 
   const handleBack = () => {
-    // Safe back — if app was opened cold from notification, go home instead
+    // Safe back — if app was opened cold from notification, go to community instead
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace('/');
+      router.replace('/community');
     }
   };
 
@@ -68,18 +68,17 @@ export default function PostScreen() {
         <View style={styles.center}>
           <Text style={styles.errorEmoji}>🗑️</Text>
           <Text style={styles.errorText}>Post not found or deleted.</Text>
-          <TouchableOpacity onPress={() => router.replace('/')} style={styles.homeBtn}>
-            <Text style={styles.homeBtnText}>Go Home</Text>
+          <TouchableOpacity onPress={() => router.replace('/community')} style={styles.homeBtn}>
+            <Text style={styles.homeBtnText}>Go to Community</Text>
           </TouchableOpacity>
         </View>
       )}
 
       <BottomNavBar 
         activeTab="none"
-        onHomePress={() => router.push('/')} 
-        onComposePress={() => router.push('/')} 
-        onChatsPress={() => router.push('/chats')}
+        onHomePress={() => router.push('/home')}
         onCommunityPress={() => router.push('/community')}
+        onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')} 
       />
     </SafeAreaView>
@@ -92,7 +91,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
   backBtn: { padding: 4 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  scrollContent: { padding: 16, paddingBottom: 120 },
+  scrollContent: { padding: 16, paddingBottom: 120, maxWidth: 960, width: '100%', alignSelf: 'center' },
   errorEmoji: { fontSize: 40 },
   errorText: { color: '#64748b', fontSize: 16, fontWeight: '500' },
   homeBtn: { backgroundColor: '#0f172a', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 20, marginTop: 8 },

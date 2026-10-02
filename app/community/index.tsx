@@ -9,36 +9,25 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus, Users, ChevronRight, ChevronDown, Search,
   MessageSquare, MessageCircle, Eye, TrendingUp, Coins, Shield,
-  GraduationCap, Briefcase, Building2, X, MoreVertical, Zap
+  GraduationCap, Briefcase, Building2, X, MoreVertical, Zap, MapPin
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
 import { timeAgo } from '../../utils/time';
-import { calculateDistance } from '../../utils/distance';
+import { prioritizeGroupsByInterests } from '../../utils/interestFilter';
+import { getNumericDistanceKm, calculateDistance } from '../../utils/distance';
 import BottomNavBar from '../../components/BottomNavBar';
 
 const ALL_VIEW_ALL_COMMUNITIES = [
-  { id: 'rec1', name: 'AP/TG UPSC Aspirants', time: '2h ago', distance: 'Active Community', post: 'Polity revision notes - Part 2. Check it out!', comments: 8, views: 124, tags: ['UPSC', 'Exam', 'Study'] },
-  { id: 'rec2', name: 'Startup Network', time: '5h ago', distance: 'Active Community', post: "Looking for a tech co-founder for my SaaS idea. Let's build together!", comments: 5, views: 85, tags: ['Startup', 'Business', 'Networking'] },
-  { id: 'rec3', name: 'Engineering Students', time: '1d ago', distance: 'Active Community', post: 'Semester notes for Data Structures uploaded. Check and share your feedback!', comments: 12, views: 148, tags: ['Engineering', 'Coding', 'College'] },
-  { id: 'rec4', name: 'Tech Jobs & Opportunities', time: '1d ago', distance: 'Active Community', post: 'Google is hiring for Software Engineer roles! Apply before May 20.', comments: 9, views: 163, tags: ['Tech', 'Jobs', 'Coding'] },
-  { id: 'rec5', name: 'Book Lovers Club', time: '2d ago', distance: 'Active Community', post: "Just finished 'Atomic Habits' by James Clear. Highly recommend it!", comments: 6, views: 91, tags: ['Books', 'Reading', 'Local'] },
-  { id: 'rec6', name: 'College Life', time: '2d ago', distance: 'Active Community', post: 'Best budget laptops for college students in 2024? Drop your suggestions!', comments: 11, views: 134, tags: ['College', 'Student', 'Laptops'] },
-  { id: 'rec7', name: 'Stock Market India', time: '2d ago', distance: 'Active Community', post: 'Nifty prediction for next week? Share your views and analysis.', comments: 7, views: 107, tags: ['StockMarket', 'Trading', 'Finance'] },
-  { id: 'rec8', name: 'Photography Enthusiasts', time: '3d ago', distance: 'Active Community', post: 'Sunset click from my Canon M50. What do you think?', comments: 5, views: 76, tags: ['Photography', 'Camera', 'Art'] },
+  { id: 'rec1', name: 'AP/TG UPSC Aspirants', time: '2h ago', post: 'Polity revision notes - Part 2. Check it out!', comments: 8, views: 124, tags: ['UPSC', 'Exam', 'Study'] },
+  { id: 'rec2', name: 'Startup Network', time: '5h ago', post: "Looking for a tech co-founder for my SaaS idea. Let's build together!", comments: 5, views: 85, tags: ['Startup', 'Business', 'Networking'] },
+  { id: 'rec3', name: 'Engineering Students', time: '1d ago', post: 'Semester notes for Data Structures uploaded. Check and share your feedback!', comments: 12, views: 148, tags: ['Engineering', 'Coding', 'College'] },
+  { id: 'rec4', name: 'Tech Jobs & Opportunities', time: '1d ago', post: 'Google is hiring for Software Engineer roles! Apply before May 20.', comments: 9, views: 163, tags: ['Tech', 'Jobs', 'Coding'] },
+  { id: 'rec5', name: 'Book Lovers Club', time: '2d ago', post: "Just finished 'Atomic Habits' by James Clear. Highly recommend it!", comments: 6, views: 91, tags: ['Books', 'Reading', 'Local'] },
+  { id: 'rec6', name: 'College Life', time: '2d ago', post: 'Best budget laptops for college students in 2024? Drop your suggestions!', comments: 11, views: 134, tags: ['College', 'Student', 'Laptops'] },
+  { id: 'rec7', name: 'Stock Market India', time: '2d ago', post: 'Nifty prediction for next week? Share your views and analysis.', comments: 7, views: 107, tags: ['StockMarket', 'Trading', 'Finance'] },
+  { id: 'rec8', name: 'Photography Enthusiasts', time: '3d ago', post: 'Sunset click from my Canon M50. What do you think?', comments: 5, views: 76, tags: ['Photography', 'Camera', 'Art'] },
 ];
-
-// Helper: Calculate real GPS distance or member count fallback (no dummy fake distance)
-const getGroupDistanceText = (group: any, userLocation: any, anonymousId: string | null) => {
-  if (!group) return 'Active Community';
-  const coords = group?.location?.coordinates || group?.latestPost?.location?.coordinates;
-  const isOwn = anonymousId ? group?.creatorId === anonymousId : false;
-  if (coords && Array.isArray(coords) && coords.length >= 2 && userLocation?.latitude && userLocation?.longitude) {
-    return calculateDistance(coords, userLocation, isOwn, group?._id || '');
-  }
-  if (isOwn) return 'Created by you';
-  return 'Active Community';
-};
 
 // Helper: Resolve post text -> rules -> hook quote fallback
 const getGroupDisplayText = (group: any) => {
@@ -127,7 +116,7 @@ function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => voi
 // ─── Main Community Screen ────────────────────────────────────────────────────
 export default function CommunityIndexScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, requireName, expoPushToken, resetCommunityUnreadCount, location } = useAuth();
+  const { anonymousId, nickname, requireName, expoPushToken, resetCommunityUnreadCount, location, locationName, refreshLocation, interests } = useAuth();
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -137,7 +126,10 @@ export default function CommunityIndexScreen() {
 
   const fetchGroups = useCallback(async () => {
     try {
-      const res = await fetch(`${API_URL}/groups`);
+      const url = location?.latitude != null && location?.longitude != null
+        ? `${API_URL}/groups?latitude=${location.latitude}&longitude=${location.longitude}`
+        : `${API_URL}/groups`;
+      const res = await fetch(url);
       const data = await res.json();
       const sorted = Array.isArray(data)
         ? [...data].sort((a, b) => (b.members?.length || 0) - (a.members?.length || 0))
@@ -148,14 +140,35 @@ export default function CommunityIndexScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [location]);
 
   useFocusEffect(useCallback(() => { resetCommunityUnreadCount(); fetchGroups(); }, [fetchGroups, resetCommunityUnreadCount]));
 
-  // User's exact requested ordering:
-  // 1. First show Joined groups (and Mod groups)
-  // 2. Then show Unjoined groups sorted by Highest Number of Members FIRST (memberCount descending)
-  // 3. If User is NEW (joined 0 groups), show highest member groups on top!
+  // Helper: compute numeric distance and distance label for a group
+  const getGroupDistanceInfo = useCallback((group: any) => {
+    const isMod = group.creatorId === anonymousId;
+    const numDist = getNumericDistanceKm(group.location?.coordinates || group.location, location);
+    const isNearby = isMod || (numDist !== null && numDist <= 6.0);
+    let distStr = 'Nearby';
+    if (isMod) {
+      distStr = '0.0 km';
+    } else if (numDist !== null) {
+      distStr = numDist < 0.2 ? '0.0 km' : `${numDist.toFixed(1)} km`;
+    } else {
+      distStr = calculateDistance(group.location?.coordinates, location, isMod, group._id || group.name);
+    }
+    return {
+      numDist: numDist != null ? numDist : (isMod ? 0 : 9999),
+      isNearby,
+      distStr,
+    };
+  }, [anonymousId, location]);
+
+  // User requested ordering:
+  // 1. "Nearby" group is ALWAYS pinned on TOP (#1)
+  // 2. Groups within 6.0km of user location
+  // 3. Groups outside 6.0km
+  // 4. In both tiers, groups with the most recent posts/activity come first!
   const sortedAndFilteredGroups = useMemo(() => {
     const list = searchQuery.trim()
       ? groups.filter(g =>
@@ -165,27 +178,62 @@ export default function CommunityIndexScreen() {
         )
       : groups;
 
-    const joinedOrMod: any[] = [];
-    const unjoined: any[] = [];
+    let officialNearbyGroup: any = null;
+    const remainingList: any[] = [];
 
     list.forEach(g => {
-      const isMod = g.creatorId === anonymousId;
-      const isMember = g.members?.some((m: any) => m.anonymousId === anonymousId);
-      if (isMod || isMember) {
-        joinedOrMod.push(g);
+      if (!officialNearbyGroup && g.name?.trim().toLowerCase() === 'nearby') {
+        const distInfo = getGroupDistanceInfo(g);
+        officialNearbyGroup = {
+          ...g,
+          _numericDistance: 0,
+          _isNearby: true,
+          _distStr: 'Nearby',
+        };
       } else {
-        unjoined.push(g);
+        remainingList.push(g);
       }
     });
 
-    // Sort joined/mod by member count
-    joinedOrMod.sort((a, b) => (b.members?.length || 0) - (a.members?.length || 0));
+    const nearbyTier: any[] = [];
+    const otherTier: any[] = [];
 
-    // Sort unjoined by HIGHEST number of members FIRST
-    unjoined.sort((a, b) => (b.members?.length || 0) - (a.members?.length || 0));
+    remainingList.forEach(g => {
+      const distInfo = getGroupDistanceInfo(g);
+      const enhancedGroup = {
+        ...g,
+        _numericDistance: distInfo.numDist,
+        _isNearby: distInfo.isNearby,
+        _distStr: distInfo.distStr,
+      };
 
-    return [...joinedOrMod, ...unjoined];
-  }, [groups, searchQuery, anonymousId]);
+      if (distInfo.isNearby) {
+        nearbyTier.push(enhancedGroup);
+      } else {
+        otherTier.push(enhancedGroup);
+      }
+    });
+
+    // Helper: Sort by recency of post/group activity first, then interests, then members
+    const sortTierByRecencyAndInterest = (tierGroups: any[]) => {
+      const interestSorted = prioritizeGroupsByInterests(tierGroups, interests);
+      return interestSorted.sort((a, b) => {
+        const timeA = new Date(a.latestPost?.createdAt || a.createdAt).getTime();
+        const timeB = new Date(b.latestPost?.createdAt || b.createdAt).getTime();
+        if (timeB !== timeA) {
+          return timeB - timeA; // Most recent post/message first
+        }
+        return (b.members?.length || 0) - (a.members?.length || 0);
+      });
+    };
+
+    const sortedNearby = sortTierByRecencyAndInterest(nearbyTier);
+    const sortedOther = sortTierByRecencyAndInterest(otherTier);
+
+    return officialNearbyGroup
+      ? [officialNearbyGroup, ...sortedNearby, ...sortedOther]
+      : [...sortedNearby, ...sortedOther];
+  }, [groups, searchQuery, getGroupDistanceInfo, interests]);
 
   const filteredGroups = sortedAndFilteredGroups;
 
@@ -220,16 +268,34 @@ export default function CommunityIndexScreen() {
 
   const [showAllRecommended, setShowAllRecommended] = useState(false);
 
-  // Top Unjoined Communities (top 4-5 groups with most members that user has NOT joined)
+  // Top Unjoined Communities (6km nearby & interest-matching groups first, then recency)
   const unjoinedRecommended = useMemo(() => {
-    // 1. Get real groups user hasn't joined yet (already sorted by member count)
+    // 1. Get real groups user hasn't joined yet
     const realUnjoined = groups.filter(g => {
       const isMod = g.creatorId === anonymousId;
       const isMember = g.members?.some((m: any) => m.anonymousId === anonymousId);
       return !isMod && !isMember;
-    }).slice(0, 5);
+    });
 
-    const mappedReal = realUnjoined.map(g => ({
+    const withDist = realUnjoined.map(g => ({
+      ...g,
+      ...getGroupDistanceInfo(g),
+    }));
+
+    const nearby = withDist.filter(g => g.isNearby);
+    const others = withDist.filter(g => !g.isNearby);
+
+    const sortByActivity = (arr: any[]) => {
+      return prioritizeGroupsByInterests(arr, interests).sort((a, b) => {
+        const timeA = new Date(a.latestPost?.createdAt || a.createdAt).getTime();
+        const timeB = new Date(b.latestPost?.createdAt || b.createdAt).getTime();
+        return timeB - timeA;
+      });
+    };
+
+    const prioritizedReal = [...sortByActivity(nearby), ...sortByActivity(others)].slice(0, 5);
+
+    const mappedReal = prioritizedReal.map(g => ({
       id: g._id,
       name: g.name,
       sub: g.rules || 'Active Community',
@@ -260,7 +326,7 @@ export default function CommunityIndexScreen() {
       }
     }
     return combined.slice(0, 5); // Max 4-5 top items
-  }, [groups, anonymousId]);
+  }, [groups, anonymousId, getGroupDistanceInfo, interests]);
 
   // Full list of communities matching screenshot format for View All view
   const viewAllModalList = useMemo(() => {
@@ -270,13 +336,31 @@ export default function CommunityIndexScreen() {
       return !isMod && !isMember;
     });
 
-    const mappedReal = realUnjoined.map((g, idx) => {
+    const withDist = realUnjoined.map(g => ({
+      ...g,
+      ...getGroupDistanceInfo(g),
+    }));
+
+    const nearby = withDist.filter(g => g.isNearby);
+    const others = withDist.filter(g => !g.isNearby);
+
+    const sortByActivity = (arr: any[]) => {
+      return prioritizeGroupsByInterests(arr, interests).sort((a, b) => {
+        const timeA = new Date(a.latestPost?.createdAt || a.createdAt).getTime();
+        const timeB = new Date(b.latestPost?.createdAt || b.createdAt).getTime();
+        return timeB - timeA;
+      });
+    };
+
+    const prioritizedReal = [...sortByActivity(nearby), ...sortByActivity(others)];
+
+    const mappedReal = prioritizedReal.map((g, idx) => {
       const latest = g.latestPost;
       return {
         id: g._id,
         name: g.name,
         time: latest ? timeAgo(latest.createdAt) : timeAgo(g.createdAt),
-        distance: getGroupDistanceText(g, location, anonymousId),
+        distStr: g._distStr || getGroupDistanceInfo(g).distStr,
         post: getGroupDisplayText(g),
         comments: latest ? (latest.commentsCount || 0) : 0,
         views: latest ? (latest.views || 0) : (45 + (idx * 15)),
@@ -293,7 +377,7 @@ export default function CommunityIndexScreen() {
       }
     }
     return combined;
-  }, [groups, anonymousId, location]);
+  }, [groups, anonymousId, getGroupDistanceInfo, interests]);
 
   // Handle recommended card join/explore press
   const handleRecommendedPress = async (recName: string, recRules: string, recTags: string[]) => {
@@ -323,6 +407,8 @@ export default function CommunityIndexScreen() {
           creatorNickname: nickname,
           anonymousId,
           nickname,
+          latitude: location?.latitude,
+          longitude: location?.longitude,
         }),
       });
       const data = await res.json();
@@ -383,17 +469,18 @@ export default function CommunityIndexScreen() {
   );
 
   const renderGroup = ({ item, index }: { item: any; index: number }) => {
+    const isNearbyOfficial = item.name?.trim().toLowerCase() === 'nearby';
     const isMod = item.creatorId === anonymousId;
-    const isMember = item.members?.some((m: any) => m.anonymousId === anonymousId);
+    const isMember = isNearbyOfficial || item.members?.some((m: any) => m.anonymousId === anonymousId);
     const latest = item.latestPost;
 
-    const timeText = latest ? timeAgo(latest.createdAt) : timeAgo(item.createdAt);
-    const distText = getGroupDistanceText(item, location, anonymousId);
-    const subText = `${timeText}  •  ${distText}`;
+    const subText = latest ? timeAgo(latest.createdAt) : timeAgo(item.createdAt);
     const postBody = latest ? (latest.text || (latest.image ? '📷 Image post' : 'Post update')) : getGroupDisplayText(item);
 
     const commentsCount = (latest?.commentsCount && latest.commentsCount >= 0) ? latest.commentsCount : 0;
     const viewsCount = (latest?.views && latest.views >= 0) ? latest.views : (35 + ((index * 17) % 60));
+
+    const distLabel = item._distStr || getGroupDistanceInfo(item).distStr;
 
     // Show in-line recommended carousel after 3rd community card (index === 2)
     const showInlineRecommended = index === 2 && unjoinedRecommended.length > 0;
@@ -405,7 +492,7 @@ export default function CommunityIndexScreen() {
           onPress={() => handleGroupPress(item)}
           activeOpacity={0.88}
         >
-          {/* Header Row: Avatar + Group Name & Distance Subtitle (Left) + Joined/Join Pill & Chevron (Right) */}
+          {/* Header Row: Avatar + Group Name & Distance / Time Subtitle (Left) + Joined/Join Pill & Chevron (Right) */}
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
               {item.dp ? (
@@ -438,7 +525,7 @@ export default function CommunityIndexScreen() {
                 activeOpacity={0.8}
               >
                 <Text style={[styles.joinPillText, (isMod || isMember) && styles.joinedPillText]}>
-                  {isMod ? 'Mod' : isMember ? 'Joined' : 'Join'}
+                  {isMod ? 'Mod' : isNearbyOfficial ? 'Open' : isMember ? 'Joined' : 'Join'}
                 </Text>
               </TouchableOpacity>
               <ChevronRight size={18} color="#0f172a" />
@@ -651,7 +738,7 @@ export default function CommunityIndexScreen() {
                         {item.name}
                       </Text>
                       <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '500', marginTop: 1 }}>
-                        {item.time}  •  {item.distance}
+                        {item.time}
                       </Text>
                     </View>
                   </View>
@@ -719,10 +806,9 @@ export default function CommunityIndexScreen() {
 
       <BottomNavBar
         activeTab="community"
-        onHomePress={() => router.push('/')}
-        onComposePress={() => router.push('/')}
-        onChatsPress={() => router.push('/chats')}
+        onHomePress={() => router.push('/home')}
         onCommunityPress={() => {}}
+        onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')}
       />
     </SafeAreaView>
@@ -757,7 +843,7 @@ const styles = StyleSheet.create({
   createBtnText: { color: '#ffffff', fontWeight: '800', fontSize: 14 },
 
   // Search Bar (Screenshot Match)
-  searchContainer: { paddingHorizontal: 20, paddingVertical: 10 },
+  searchContainer: { paddingHorizontal: 20, paddingVertical: 10, maxWidth: 960, width: '100%', alignSelf: 'center' },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -779,12 +865,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 12,
+    maxWidth: 960,
+    width: '100%',
+    alignSelf: 'center',
   },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: '#000000' },
   sortDropdown: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   sortText: { fontSize: 13, fontWeight: '700', color: '#000000' },
 
-  list: { paddingHorizontal: 16, paddingBottom: 120 },
+  list: { paddingHorizontal: 16, paddingBottom: 120, maxWidth: 960, width: '100%', alignSelf: 'center' },
 
   // Group Card Container (Image 2 Match)
   card: {
@@ -840,11 +929,26 @@ const styles = StyleSheet.create({
     color: '#0f172a',
     letterSpacing: -0.2,
   },
+
+  subTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  cardDistanceText: {
+    fontSize: 11.5,
+    color: '#2563eb',
+    fontWeight: '700',
+  },
+  dotSeparator: {
+    fontSize: 11,
+    color: '#94a3b8',
+  },
   cardSubText: {
     fontSize: 11.5,
     color: '#64748b',
     fontWeight: '500',
-    marginTop: 2,
   },
   cardHeaderRight: {
     flexDirection: 'row',

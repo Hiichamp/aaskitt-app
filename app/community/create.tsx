@@ -28,7 +28,7 @@ async function uploadGroupDp(base64: string, apiUrl: string): Promise<string> {
 
 export default function CreateGroupScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, requireName, expoPushToken } = useAuth();
+  const { anonymousId, nickname, requireName, expoPushToken, location } = useAuth();
 
   const [dp, setDp] = useState<string | null>(null);      // local uri
   const [dpBase64, setDpBase64] = useState<string | null>(null);
@@ -91,6 +91,8 @@ export default function CreateGroupScreen() {
           rules: rules.trim(),
           tags,
           dp: dpUrl,
+          latitude: location?.latitude,
+          longitude: location?.longitude,
           expoPushToken: expoPushToken || undefined,
         }),
       });

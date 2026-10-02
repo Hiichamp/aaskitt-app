@@ -41,3 +41,11 @@ example
 # generated native folders
 /ios
 /android
+
+# Archives & build exports
+*.zip
+*.tar.gz
+
+# AI configs
+.claude/
+

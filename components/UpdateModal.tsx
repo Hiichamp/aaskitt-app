@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking, Modal } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Linking, Modal, Platform } from 'react-native';
 import { APP_VERSION, API_URL } from '../constants/config';
 import { ArrowDownToLine } from 'lucide-react-native';
 
 export default function UpdateModal() {
+  // Web browser users should never see the mobile Play Store update modal
+  if (Platform.OS === 'web') {
+    return null;
+  }
+
   const [updateRequired, setUpdateRequired] = useState(false);
   const [playStoreUrl, setPlayStoreUrl] = useState('https://play.google.com/store/apps/details?id=com.aaskitt.original');
 

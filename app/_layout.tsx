@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { AuthProvider } from '../contexts/AuthContext';
-import { View, Text, LogBox } from 'react-native';
+import { View, Text, LogBox, StyleSheet, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import UpdateModal from '../components/UpdateModal';
+import NameModal from '../components/NameModal';
 
 // Suppress non-critical warnings that can interfere with production
 LogBox.ignoreLogs([
@@ -52,7 +53,7 @@ class ErrorBoundary extends React.Component<
   }
 }
 
-// Inner component that needs router (must be inside Stack/Router context)
+// Inner component that handles push notifications and navigation
 function NotificationHandler() {
   const router = useRouter();
   const notifListener = useRef<any>(null);
@@ -68,32 +69,21 @@ function NotificationHandler() {
             return;
           }
 
-          // Chat Request -> navigate to /chats (Messages Tab) where pending requests are shown
           if (data.type === 'chat_request' || data.type === 'chat_requests') {
             router.push('/chats');
-          }
-          // Direct Chat Message or Accepted Request -> navigate to 1-on-1 chat room or /chats
-          else if (data.type === 'chat' || data.type === 'chat_accepted' || data.chatId) {
+          } else if (data.type === 'chat' || data.type === 'chat_accepted' || data.chatId) {
             if (data.chatId) {
               router.push(`/chat/${data.chatId}`);
             } else {
               router.push('/chats');
             }
-          }
-          // Community Group -> navigate into group
-          else if (data.groupId) {
+          } else if (data.groupId) {
             router.push(`/community/${data.groupId}`);
-          }
-          // Single Post -> navigate to post details
-          else if (data.postId) {
+          } else if (data.postId) {
             router.push(`/post/${data.postId}`);
-          }
-          // Community List
-          else if (data.community) {
+          } else if (data.community) {
             router.push('/community');
-          }
-          // Fallback -> Messages Tab
-          else {
+          } else {
             router.push('/chats');
           }
         }, 300);
@@ -102,15 +92,9 @@ function NotificationHandler() {
       }
     };
 
-    // Handle notification received while app is OPEN (foreground)
-    notifListener.current = Notifications.addNotificationReceivedListener(_notification => {
-      // App is open — notification banner shows automatically
-    });
-
-    // Handle tap on notification when app is in BACKGROUND or FOREGROUND
+    notifListener.current = Notifications.addNotificationReceivedListener(() => {});
     responseListener.current = Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
 
-    // Handle tap on notification when app was KILLED / COLD STARTED
     Notifications.getLastNotificationResponseAsync().then(response => {
       if (response) {
         handleNotificationResponse(response);
@@ -130,12 +114,37 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <AuthProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-        </Stack>
-        <NotificationHandler />
-        <UpdateModal />
+        <View style={styles.outerContainer}>
+          <View style={styles.webContainer}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#f8fafc' } }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="home" />
+              <Stack.Screen name="chats" />
+              <Stack.Screen name="profile" />
+              <Stack.Screen name="notifications" />
+              <Stack.Screen name="google-auth" />
+            </Stack>
+            <NotificationHandler />
+            <UpdateModal />
+            <NameModal />
+          </View>
+        </View>
       </AuthProvider>
     </ErrorBoundary>
   );
 }
+
+const styles = StyleSheet.create({
+  outerContainer: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    width: '100%',
+    height: '100%',
+  },
+  webContainer: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#f8fafc',
+  },
+});

@@ -1,6 +1,7 @@
 import React, { useState, memo } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, Platform, UIManager, Modal } from 'react-native';
-import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X } from 'lucide-react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, Platform, UIManager, Modal, Image } from 'react-native';
+import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X, Users, ArrowUpRight } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 
 // Safe avatar component that won't crash if SVG fails to load
 const SafeAvatar = ({ name, size = 36 }: { name: string; size?: number }) => {
@@ -27,7 +28,8 @@ type PostCardProps = {
 };
 
 export default function PostCard({ post, onDelete, expanded: propExpanded, onToggleExpand, chatPartnerIds }: PostCardProps) {
-  const { anonymousId, nickname, location, socket, requireName } = useAuth();
+  const router = useRouter();
+  const { anonymousId, nickname, location, socket, requireName, interests } = useAuth();
   const [localExpanded, setLocalExpanded] = useState(false);
   const isExpanded = propExpanded !== undefined ? propExpanded : localExpanded;
 
@@ -41,22 +43,24 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
 
   // Edit state
   const [isEditing, setIsEditing] = useState(false);
-  const [editText, setEditText] = useState(post.content);
-  const [localContent, setLocalContent] = useState(post.content);
-  const [localEditedAt, setLocalEditedAt] = useState(post.editedAt || null);
+  const [editText, setEditText] = useState(post.content || post.text || '');
+  const [localContent, setLocalContent] = useState(post.content || post.text || '');
+  const [localEditedAt, setLocalEditedAt] = useState(post.editedAt || post.edited || null);
   const [saving, setSaving] = useState(false);
 
   // Sync local count with post prop updates (like pull-to-refresh)
   React.useEffect(() => {
     setLocalCommentsCount(post.commentsCount);
-  }, [post.commentsCount]);
+    setLocalContent(post.content || post.text || '');
+  }, [post.commentsCount, post.content, post.text]);
 
   // Real-time live comments via Socket.io
   React.useEffect(() => {
     if (!socket) return;
 
-    const handleNewComment = (data: { postId: string, comment: any }) => {
-      if (data.postId === post._id) {
+    const handleNewComment = (data: { postId?: string, msgId?: string, comment: any }) => {
+      const targetId = data.postId || data.msgId;
+      if (targetId === post._id) {
         // If it's our own comment, the HTTP request handles it, so skip to avoid duplicates/race conditions
         if (data.comment.anonymousId === anonymousId) return;
 
@@ -73,18 +77,21 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
       }
     };
 
-    const handlePostEdited = (data: { postId: string, content: string, editedAt: string }) => {
-      if (data.postId === post._id) {
-        setLocalContent(data.content);
-        setLocalEditedAt(data.editedAt);
+    const handlePostEdited = (data: { postId?: string, msgId?: string, content?: string, text?: string, editedAt?: string }) => {
+      const targetId = data.postId || data.msgId;
+      if (targetId === post._id) {
+        setLocalContent(data.content || data.text || '');
+        setLocalEditedAt(data.editedAt || true);
       }
     };
 
     socket.on('commentAdded', handleNewComment);
+    socket.on('messageCommentAdded', handleNewComment);
     socket.on('postEdited', handlePostEdited);
 
     return () => {
       socket.off('commentAdded', handleNewComment);
+      socket.off('messageCommentAdded', handleNewComment);
       socket.off('postEdited', handlePostEdited);
     };
   }, [socket, isExpanded, post._id, anonymousId]);
@@ -94,8 +101,10 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
     if (isExpanded && comments.length === 0 && !loadingComments) {
       setLoadingComments(true);
       api.getComments(post._id).then(data => {
-        setComments(data);
-        setLocalCommentsCount(data.length);
+        if (Array.isArray(data)) {
+          setComments(data);
+          setLocalCommentsCount(data.length);
+        }
         setLoadingComments(false);
       }).catch(err => {
         console.error(err);
@@ -141,8 +150,8 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
     try {
       const updated = await api.editPost(post._id, anonymousId!, editText.trim());
       if (!updated.error) {
-        setLocalContent(updated.content);
-        setLocalEditedAt(updated.editedAt);
+        setLocalContent(updated.content || updated.text || editText.trim());
+        setLocalEditedAt(updated.editedAt || new Date());
       }
       setIsEditing(false);
     } catch (e) {
@@ -160,21 +169,19 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   const handleReport = () => {
     if (isReported) return;
     if (Platform.OS === 'web') {
-      const confirmReport = window.confirm('Do you want to report this post for inappropriate content?');
+      const confirmReport = window.confirm('Report this post as inappropriate?');
       if (confirmReport) {
-        api.reportPost(post._id).then(() => {
-          setIsReported(true);
-          Alert.alert('Reported', 'Thank you for keeping the community safe.');
-        }).catch(() => {});
+        setIsReported(true);
+        api.reportPost(post._id).catch(() => {});
+        alert('Thank you for reporting. Our moderation team will review this post.');
       }
     } else {
-      Alert.alert('Report Post', 'Do you want to report this post for inappropriate content?', [
+      Alert.alert('Report Post', 'Is this post inappropriate, spam, or violates guidelines?', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Report', style: 'destructive', onPress: () => {
-            api.reportPost(post._id).then(() => {
-              setIsReported(true);
-              Alert.alert('Reported', 'Thank you for keeping the community safe.');
-            }).catch(() => {});
+            setIsReported(true);
+            api.reportPost(post._id).catch(() => {});
+            Alert.alert('Report Submitted', 'Thank you for keeping our community safe. Our moderation team will review this post.');
           }
         }
       ]);
@@ -184,6 +191,20 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
   return (
     <>
     <View style={styles.card}>
+      {/* Community Header Link if post is from a community */}
+      {post.groupName ? (
+        <View style={styles.communityBar}>
+          <TouchableOpacity
+            style={styles.communityPill}
+            activeOpacity={0.8}
+            onPress={() => router.push(`/community/${post.groupId}` as any)}
+          >
+            <Users size={12} color="#2563eb" />
+            <Text style={styles.communityPillText} numberOfLines={1}>{post.groupName}</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <View style={styles.header}>
         {/* Left: Avatar + Info */}
         <View style={styles.userInfo}>
@@ -202,13 +223,18 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
             </TouchableOpacity>
             <View style={styles.metaRow}>
               <Text style={styles.meta}>{timeAgo(post.createdAt)}</Text>
-              <Text style={styles.metaDot}>·</Text>
-              <Text style={styles.meta}>{calculateDistance(post.location?.coordinates, location, post.anonymousId === anonymousId, post._id)}</Text>
+              <Text style={styles.metaDot}>•</Text>
+              <View style={styles.distanceBadge}>
+                <MapPin size={10} color="#2563eb" />
+                <Text style={styles.distanceBadgeText}>
+                  {calculateDistance(post.location?.coordinates, location, post.anonymousId === anonymousId, post._id)}
+                </Text>
+              </View>
               {post.locationName ? (
-                <View style={styles.locationBadge}>
-                  <MapPin size={9} color="#475569" />
-                  <Text style={styles.locationBadgeText}>{post.locationName}</Text>
-                </View>
+                <>
+                  <Text style={styles.metaDot}>•</Text>
+                  <Text style={styles.locationNameText} numberOfLines={1}>{post.locationName}</Text>
+                </>
               ) : null}
             </View>
           </View>
@@ -258,23 +284,36 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
           </View>
         </View>
       ) : (
-        <TouchableOpacity activeOpacity={0.8} onPress={handleExpand}>
-          <Text style={styles.content}>{localContent}</Text>
-          {localEditedAt && (
-            <Text style={styles.editedTag}>(edited)</Text>
-          )}
-        </TouchableOpacity>
+        <View>
+          {localContent ? (
+            <TouchableOpacity activeOpacity={0.8} onPress={handleExpand}>
+              <Text style={styles.content}>{localContent}</Text>
+              {localEditedAt && (
+                <Text style={styles.editedTag}>(edited)</Text>
+              )}
+            </TouchableOpacity>
+          ) : null}
+
+          {post.image ? (
+            <TouchableOpacity activeOpacity={0.9} style={styles.postImageWrap} onPress={handleExpand}>
+              <Image source={{ uri: post.image }} style={styles.postImage} resizeMode="cover" />
+            </TouchableOpacity>
+          ) : null}
+        </View>
       )}
 
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.stat} onPress={handleExpand}>
-          <MessageCircle size={15} color="#94a3b8" />
-          <Text style={styles.statText}>{localCommentsCount}</Text>
-        </TouchableOpacity>
-        <View style={styles.stat}>
-          <Eye size={15} color="#94a3b8" />
-          <Text style={styles.statText}>{post.views || 0}</Text>
+        <View style={styles.footerLeft}>
+          <TouchableOpacity style={styles.stat} onPress={handleExpand} activeOpacity={0.7}>
+            <MessageCircle size={14} color="#64748b" />
+            <Text style={styles.statText}>{localCommentsCount}</Text>
+          </TouchableOpacity>
+          <View style={styles.stat}>
+            <Eye size={14} color="#64748b" />
+            <Text style={styles.statText}>{post.views || 0}</Text>
+          </View>
         </View>
+
         {/* Message button — on all posts from other users */}
         {!isOwnPost && (
           <TouchableOpacity
@@ -290,7 +329,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
             }}
             activeOpacity={0.8}
           >
-            <MessageCircle size={16} color="#0f172a" />
+            <MessageCircle size={14} color="#0f172a" />
             <Text style={styles.msgBtnText}>Message</Text>
           </TouchableOpacity>
         )}
@@ -391,30 +430,119 @@ const styles = StyleSheet.create({
   editCancelText: { fontSize: 13, fontWeight: '700', color: '#64748b' },
   editSaveBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, backgroundColor: '#6366f1' },
   editSaveText: { fontSize: 13, fontWeight: '700', color: '#fff' },
-  footer: { flexDirection: 'row', gap: 10, borderTopWidth: 1, borderTopColor: '#f8fafc', paddingTop: 12 },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f8fafc', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#f8fafc',
+    paddingTop: 12,
+  },
+  footerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  stat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
   statText: { fontSize: 12, color: '#64748b', fontWeight: '700' },
   commentsSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9' },
   reportText: { fontSize: 11, fontWeight: '700', color: '#9ca3af' },
   reportedText: { color: '#ef4444' },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2, flexWrap: 'wrap' },
-  locationBadge: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  locationBadgeText: { fontSize: 10, fontWeight: '700', color: '#475569' },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3, flexWrap: 'wrap' },
+  distanceBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  distanceBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+  locationNameText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
   msgBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginLeft: 'auto',
+    gap: 5,
     backgroundColor: '#f0f7ff',
-    paddingHorizontal: 16,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#e0f2fe',
+    borderColor: '#dbeafe',
   },
   msgBtnText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '800',
+    color: '#0f172a',
+  },
+  communityBar: {
+    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  communityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+    alignSelf: 'flex-start',
+  },
+  communityPillText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#2563eb',
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+    maxWidth: 240,
+  },
+  postImageWrap: {
+    width: '100%',
+    maxHeight: 320,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#0f172a',
+    marginBottom: 12,
+  },
+  postImage: {
+    width: '100%',
+    height: 220,
+  },
+  visitCommunityBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  visitCommunityBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
     color: '#0f172a',
   },
   profileModalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },

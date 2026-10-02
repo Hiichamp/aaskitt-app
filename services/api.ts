@@ -1,6 +1,34 @@
 import { API_URL } from '../constants/config';
 
+const fetchWithTimeout = async (url: string, options: RequestInit = {}, timeoutMs = 6000) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+export const productMemoryCache = new Map<string, any>();
+export const categoryCacheFromHome = new Map<string, any[]>();
+
 export const api = {
+  googleAuth: async (data: { idToken?: string; googleUser?: any; currentAnonymousId?: string }) => {
+    const res = await fetch(`${API_URL}/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.json();
+  },
+
+  getMe: async (anonymousId: string) => {
+    const res = await fetch(`${API_URL}/auth/me/${anonymousId}`);
+    return res.json();
+  },
+
   registerAnonymous: async (anonymousId: string, requestedNickname: string) => {
     const res = await fetch(`${API_URL}/auth/anonymous`, {
       method: 'POST',
@@ -33,6 +61,11 @@ export const api = {
     if (subCategory) url += `subCategory=${subCategory}&`;
     
     const res = await fetch(url);
+    return res.json();
+  },
+
+  getCommunityFeed: async () => {
+    const res = await fetch(`${API_URL}/community/feed/all`);
     return res.json();
   },
 
@@ -172,6 +205,120 @@ export const api = {
 
   getNotificationsUnreadCount: async (anonymousId: string) => {
     const res = await fetch(`${API_URL}/notifications/${anonymousId}/unread-count`);
+    return res.json();
+  },
+
+  saveInterests: async (anonymousId: string, interests: string[]) => {
+    const res = await fetch(`${API_URL}/auth/interests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonymousId, interests })
+    });
+    return res.json();
+  },
+
+  // ─── Products / E-Commerce ─────────────────────────────────────────────────
+  getProductCategories: async () => {
+    const res = await fetchWithTimeout(`${API_URL}/products/categories`);
+    return res.json();
+  },
+
+  getHomeFeed: async (isRefresh = false) => {
+    const url = `${API_URL}/products/home${isRefresh ? '?refresh=true' : ''}`;
+    const res = await fetchWithTimeout(url);
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      data.forEach((section: any) => {
+        if (section && Array.isArray(section.products)) {
+          // Pre-populate category cache from home feed data (instant "See All")
+          const catKey = (section.key || '').toLowerCase().trim();
+          if (catKey && section.products.length > 0) {
+            categoryCacheFromHome.set(catKey, section.products);
+          }
+          section.products.forEach((p: any) => {
+            if (p && p._id) productMemoryCache.set(p._id, p);
+          });
+        }
+      });
+    }
+    return data;
+  },
+
+  getProductsByCategory: async (category: string, skip = 0, limit = 20) => {
+    const res = await fetchWithTimeout(`${API_URL}/products/category/${category}?skip=${skip}&limit=${limit}`);
+    const data = await res.json();
+    if (data && Array.isArray(data.products)) {
+      data.products.forEach((p: any) => {
+        if (p && p._id) productMemoryCache.set(p._id, p);
+      });
+      // Update category cache with fresh server data
+      const catKey = category.toLowerCase().trim();
+      if (data.products.length > 0) {
+        categoryCacheFromHome.set(catKey, data.products);
+      }
+    }
+    return data;
+  },
+
+  getProduct: async (productId: string, forceFresh = false) => {
+    if (!forceFresh && productMemoryCache.has(productId)) {
+      return productMemoryCache.get(productId);
+    }
+    try {
+      const res = await fetchWithTimeout(`${API_URL}/products/${productId}`);
+      const data = await res.json();
+      if (data && data._id) {
+        productMemoryCache.set(data._id, data);
+        return data;
+      }
+    } catch (e) {
+      console.warn('Error fetching fresh product:', e);
+    }
+    return productMemoryCache.get(productId) || null;
+  },
+
+  // ─── Seller ────────────────────────────────────────────────────────────────
+  checkSeller: async (anonymousId: string) => {
+    const res = await fetchWithTimeout(`${API_URL}/products/seller/check/${anonymousId}`);
+    return res.json();
+  },
+
+  registerSeller: async (data: { anonymousId: string; shopName: string; phone?: string; location?: string; shopImage?: string }) => {
+    const res = await fetch(`${API_URL}/products/seller/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.json();
+  },
+
+  addProduct: async (data: { anonymousId: string; category: string; name: string; description: string; price: number; images: string[] }) => {
+    const res = await fetch(`${API_URL}/products`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return res.json();
+  },
+
+  getMyProducts: async (anonymousId: string) => {
+    const res = await fetchWithTimeout(`${API_URL}/products/seller/my/${anonymousId}`);
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      // Cache each product for detail page instant view
+      data.forEach((p: any) => {
+        if (p && p._id) productMemoryCache.set(p._id, p);
+      });
+    }
+    return data;
+  },
+
+  deleteProduct: async (productId: string, anonymousId: string) => {
+    const res = await fetch(`${API_URL}/products/${productId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ anonymousId }),
+    });
     return res.json();
   },
 };

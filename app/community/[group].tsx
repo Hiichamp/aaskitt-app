@@ -6,13 +6,13 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban, MoreHorizontal, MessageSquare, Eye } from 'lucide-react-native';
+import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban, MoreHorizontal, MessageSquare, Eye, Users, Sparkles, MapPin, RotateCw } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
 import { timeAgo } from '../../utils/time';
-import { calculateDistance } from '../../utils/distance';
+import { getNumericDistanceKm } from '../../utils/distance';
 import ChatRequestModal from '../../components/ChatRequestModal';
 
 // ─── Safe Avatar ─────────────────────────────────────────────────────────────
@@ -264,11 +264,92 @@ function EditGroupModal({
   );
 }
 
+// ─── Join Community Prompt Modal ──────────────────────────────────────────────
+function JoinGroupPromptModal({
+  groupInfo,
+  visible,
+  joining,
+  onJoin,
+  onDismiss,
+}: {
+  groupInfo: any;
+  visible: boolean;
+  joining: boolean;
+  onJoin: () => void;
+  onDismiss: () => void;
+}) {
+  if (!visible || !groupInfo) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onDismiss}>
+      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onDismiss}>
+        <View style={styles.joinPromptCard} onStartShouldSetResponder={() => true}>
+          {/* Avatar / DP with glowing ring */}
+          <View style={styles.joinPromptAvatarWrapper}>
+            {groupInfo.dp ? (
+              <Image source={{ uri: groupInfo.dp }} style={styles.joinPromptAvatarImg} />
+            ) : (
+              <SafeAvatar name={groupInfo.name || '?'} size={68} />
+            )}
+          </View>
+
+          <View style={styles.joinBadgeRow}>
+            <Sparkles size={14} color="#4338ca" />
+            <Text style={styles.joinBadgeText}>Community Membership</Text>
+          </View>
+
+          <Text style={styles.joinPromptTitle}>Join {groupInfo.name || 'Community'}</Text>
+          <Text style={styles.joinPromptSubtitle}>
+            Join this community to start chatting, share images, reply to topics, and connect with members.
+          </Text>
+
+          {/* Group details pill */}
+          <View style={styles.joinPromptMetaRow}>
+            <View style={styles.joinPromptMetaPill}>
+              <Users size={14} color="#64748b" />
+              <Text style={styles.joinPromptMetaText}>
+                {groupInfo.members?.length ?? 1} {groupInfo.members?.length === 1 ? 'member' : 'members'}
+              </Text>
+            </View>
+            <View style={styles.joinPromptMetaPill}>
+              <Shield size={14} color="#64748b" />
+              <Text style={styles.joinPromptMetaText}>by {groupInfo.creatorNickname || 'Admin'}</Text>
+            </View>
+          </View>
+
+          {/* Rules Preview if any */}
+          {!!groupInfo.rules && (
+            <View style={styles.joinPromptRulesBox}>
+              <Text style={styles.joinPromptRulesLabel}>📋 Rules</Text>
+              <Text style={styles.joinPromptRulesText} numberOfLines={3}>{groupInfo.rules}</Text>
+            </View>
+          )}
+
+          {/* Actions */}
+          <View style={styles.joinPromptBtnRow}>
+            <TouchableOpacity style={styles.joinPromptCancelBtn} onPress={onDismiss} disabled={joining}>
+              <Text style={styles.joinPromptCancelText}>Not Now</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.joinPromptConfirmBtn} onPress={onJoin} disabled={joining} activeOpacity={0.85}>
+              {joining ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text style={styles.joinPromptConfirmText}>Join Community</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+}
+
 // ─── Main Group Chat Screen ────────────────────────────────────────────────────
 export default function GroupChatScreen() {
   const router = useRouter();
   const { group: groupId } = useLocalSearchParams<{ group: string }>();
-  const { anonymousId, nickname, socket, requireName, expoPushToken, location } = useAuth();
+  const { anonymousId, nickname, socket, requireName, expoPushToken, location, locationName, refreshLocation, isFallbackLocation } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [groupInfo, setGroupInfo] = useState<any>(null);
@@ -276,6 +357,7 @@ export default function GroupChatScreen() {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [showJoinPromptModal, setShowJoinPromptModal] = useState(false);
   const [sending, setSending] = useState(false);
   const [replyingTo, setReplyingTo] = useState<any>(null);
   const [chatTarget, setChatTarget] = useState<{ anonymousId: string; nickname: string; postId: string } | null>(null);
@@ -300,6 +382,7 @@ export default function GroupChatScreen() {
 
   const flatListRef = useRef<FlatList>(null);
   const viewedMessages = useRef(new Set<string>());
+  const hasInitialScrolled = useRef(false);
 
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 30,
@@ -370,9 +453,13 @@ export default function GroupChatScreen() {
   const fetchAll = useCallback(async () => {
     if (!groupId) return;
     try {
+      const messagesUrl = location?.latitude != null && location?.longitude != null
+        ? `${API_URL}/community/${groupId}?latitude=${location.latitude}&longitude=${location.longitude}&anonymousId=${anonymousId || ''}`
+        : `${API_URL}/community/${groupId}?anonymousId=${anonymousId || ''}`;
+
       const [gRes, mRes] = await Promise.all([
         fetch(`${API_URL}/groups/${groupId}`),
-        fetch(`${API_URL}/community/${groupId}`),
+        fetch(messagesUrl),
       ]);
       const gData = await gRes.json();
       const mData = await mRes.json();
@@ -380,33 +467,33 @@ export default function GroupChatScreen() {
       if (gRes.ok) {
         setGroupInfo(gData);
         setIsBanned(gData.bannedUsers?.includes(anonymousId) ?? false);
-        const memberCheck = gData.members?.some((m: any) => m.anonymousId === anonymousId) ?? false;
+        const isNearbyGroup = gData.name?.trim().toLowerCase() === 'nearby';
+        const memberCheck = isNearbyGroup || (gData.members?.some((m: any) => m.anonymousId === anonymousId) ?? false);
         setIsMember(memberCheck);
       }
       if (mRes.ok) {
-        setMessages(Array.isArray(mData) ? mData : []);
-        flatListRef.current?.scrollToEnd({ animated: false });
-        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
-        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 300);
+        const list = Array.isArray(mData) ? mData : [];
+        setMessages(list);
+        if (list.length > 0) {
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              flatListRef.current?.scrollToEnd({ animated: true });
+            }, 100);
+            setTimeout(() => {
+              flatListRef.current?.scrollToEnd({ animated: true });
+            }, 350);
+          });
+        }
       }
     } catch { /* ignore */ }
     finally { setLoading(false); }
-  }, [groupId, anonymousId]);
+  }, [groupId, anonymousId, location]);
 
   useFocusEffect(useCallback(() => {
+    hasInitialScrolled.current = false;
     viewedMessages.current.clear();
     fetchAll();
   }, [fetchAll]));
-
-  // Auto scroll to latest on messages update
-  useEffect(() => {
-    if (messages.length > 0) {
-      const t = setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: false });
-      }, 150);
-      return () => clearTimeout(t);
-    }
-  }, [messages.length, groupId]);
 
   // Show rules first time
   useEffect(() => {
@@ -443,7 +530,10 @@ export default function GroupChatScreen() {
           await AsyncStorage.setItem(key, 'true');
         }
         // Fetch messages now
-        const mRes = await fetch(`${API_URL}/community/${groupId}`);
+        const messagesUrl = location?.latitude != null && location?.longitude != null
+          ? `${API_URL}/community/${groupId}?latitude=${location.latitude}&longitude=${location.longitude}&anonymousId=${anonymousId || ''}`
+          : `${API_URL}/community/${groupId}?anonymousId=${anonymousId || ''}`;
+        const mRes = await fetch(messagesUrl);
         const mData = await mRes.json();
         if (mRes.ok) {
           setMessages(Array.isArray(mData) ? mData : []);
@@ -465,6 +555,13 @@ export default function GroupChatScreen() {
 
     const onMsg = (msg: any) => {
       if (msg.groupId?.toString() === groupId?.toString()) {
+        const isNearby = groupInfo?.name?.trim().toLowerCase() === 'nearby';
+        if (isNearby && location && msg.anonymousId !== anonymousId) {
+          const dist = getNumericDistanceKm(msg.location?.coordinates, location);
+          if (dist !== null && dist > 6.0) {
+            return; // Message is outside 6km radius for this user
+          }
+        }
         setMessages(prev => [...prev, msg]);
         setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 80);
       }
@@ -543,16 +640,10 @@ export default function GroupChatScreen() {
     if ((!text.trim() && !selectedImage) || sending) return;
     if (!nickname) { requireName(() => handleSend()); return; }
 
-    // If user is not a member or mod yet, prompt them to join the group first
-    if (!isMember && !isMod) {
-      Alert.alert(
-        'Join Group to Post',
-        `Join "${groupInfo?.name || 'this community'}" to send messages and share updates.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Join Group', style: 'default', onPress: () => handleJoin() }
-        ]
-      );
+    // If user is not a member or mod yet, prompt them with the join modal (except Nearby group)
+    const isNearby = groupInfo?.name?.trim().toLowerCase() === 'nearby';
+    if (!isMember && !isMod && !isNearby) {
+      setShowJoinPromptModal(true);
       return;
     }
 
@@ -755,6 +846,12 @@ export default function GroupChatScreen() {
     const txt = commentTexts[msgId]?.trim();
     if (!txt) return;
     if (!nickname) { requireName(() => submitComment(msgId)); return; }
+
+    if (!isMember && !isMod) {
+      setShowJoinPromptModal(true);
+      return;
+    }
+
     const parentComment = replyingToComment[msgId] || null;
     setSubmittingComment(prev => ({ ...prev, [msgId]: true }));
     try {
@@ -787,7 +884,6 @@ export default function GroupChatScreen() {
     const categoryName = String(rawTag).replace(/^#/, '');
     const isExpanded = expandedMessageId === item._id;
     const itemComments = messageComments[item._id] || [];
-    const distText = calculateDistance(item.location?.coordinates, location, isOwn, item._id);
 
     return (
       <View style={styles.messageCard}>
@@ -816,7 +912,7 @@ export default function GroupChatScreen() {
               </TouchableOpacity>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <Text style={styles.cardTimeText} numberOfLines={1}>
-                  {timeAgo(item.createdAt)}{distText ? ` · ${distText}` : ''}{item.edited ? ' · Edited' : ''}
+                  {timeAgo(item.createdAt)}{item.edited ? ' · Edited' : ''}
                 </Text>
               </View>
             </View>
@@ -1019,8 +1115,16 @@ export default function GroupChatScreen() {
     );
   };
 
-  // Filter messages by selected top tag filter
+  // Filter messages by 6km radius (if Nearby group) and selected top tag filter
   const filteredMessages = messages.filter((m) => {
+    const isNearby = groupInfo?.name?.trim().toLowerCase() === 'nearby';
+    if (isNearby && location && m.anonymousId !== anonymousId) {
+      const dist = getNumericDistanceKm(m.location?.coordinates, location);
+      if (dist !== null && dist > 6.0) {
+        return false;
+      }
+    }
+
     if (!filterTag) return true;
     if (!m.tag) return false;
     const cleanMTag = String(m.tag).replace(/^#/, '').trim().toLowerCase();
@@ -1137,6 +1241,22 @@ export default function GroupChatScreen() {
           </View>
         )}
 
+        {/* Nearby Group: Location & GPS Indicator Banner */}
+        {groupInfo?.name?.trim().toLowerCase() === 'nearby' && (
+          <View style={styles.nearbyLocationBanner}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <MapPin size={13} color="#2563eb" />
+              <Text style={styles.nearbyLocationBannerText} numberOfLines={1}>
+                Within 6 km of <Text style={{ fontWeight: '800', color: '#0f172a' }}>{locationName || 'your area'}</Text>
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => refreshLocation()} style={styles.nearbyRefreshBtn} hitSlop={8}>
+              <RotateCw size={11} color="#2563eb" />
+              <Text style={styles.nearbyRefreshBtnText}>Update GPS</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior="padding"
@@ -1152,17 +1272,37 @@ export default function GroupChatScreen() {
               renderItem={renderItem}
               onViewableItemsChanged={onViewableItemsChanged}
               viewabilityConfig={viewabilityConfig}
+              showsVerticalScrollIndicator={false}
               contentContainerStyle={[styles.listContent, filteredMessages.length === 0 && styles.listContentEmpty]}
               onContentSizeChange={() => {
-                if (filteredMessages.length > 0) {
-                  flatListRef.current?.scrollToEnd({ animated: false });
+                if (filteredMessages.length > 0 && !hasInitialScrolled.current) {
+                  hasInitialScrolled.current = true;
+                  requestAnimationFrame(() => {
+                    setTimeout(() => {
+                      flatListRef.current?.scrollToEnd({ animated: true });
+                    }, 100);
+                  });
+                }
+              }}
+              onLayout={() => {
+                if (filteredMessages.length > 0 && !hasInitialScrolled.current) {
+                  hasInitialScrolled.current = true;
+                  requestAnimationFrame(() => {
+                    setTimeout(() => {
+                      flatListRef.current?.scrollToEnd({ animated: true });
+                    }, 150);
+                  });
                 }
               }}
               ListEmptyComponent={
                 <View style={styles.emptyBox}>
-                  <Text style={styles.emptyEmoji}>{filterTag ? '🔍' : '💬'}</Text>
+                  <Text style={styles.emptyEmoji}>{filterTag ? '🔍' : '📍'}</Text>
                   <Text style={styles.emptyText}>
-                    {filterTag ? `No posts with #${filterTag} tag.` : 'No messages yet. Start the conversation!'}
+                    {filterTag
+                      ? `No posts with #${filterTag} tag.`
+                      : groupInfo?.name?.trim().toLowerCase() === 'nearby'
+                        ? 'No posts within 6 km of your location yet.\nBe the first to share a post with people nearby!'
+                        : 'No messages yet. Start the conversation!'}
                   </Text>
                 </View>
               }
@@ -1250,6 +1390,30 @@ export default function GroupChatScreen() {
                     </ScrollView>
                   </View>
                 )}
+
+                {/* If user is not a member, render a clickable overlay that triggers the Join Modal */}
+                {!isMember && !isMod && (
+                  <TouchableOpacity
+                    style={styles.notMemberOverlay}
+                    activeOpacity={0.92}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setShowJoinPromptModal(true);
+                    }}
+                  >
+                    <View style={styles.notMemberOverlayContent}>
+                      <View style={styles.notMemberIconWrap}>
+                        <Users size={16} color="#4338ca" />
+                      </View>
+                      <Text style={styles.notMemberOverlayText} numberOfLines={1}>
+                        Join to send message & photos
+                      </Text>
+                      <View style={styles.notMemberJoinBadge}>
+                        <Text style={styles.notMemberJoinBadgeText}>Join</Text>
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                )}
               </View>
 
               {/* Right Standalone Circular Send Button */}
@@ -1268,6 +1432,18 @@ export default function GroupChatScreen() {
         ) : null}
       </KeyboardAvoidingView>
       </View>
+
+      {/* Join Community Prompt Modal */}
+      <JoinGroupPromptModal
+        groupInfo={groupInfo}
+        visible={showJoinPromptModal}
+        joining={joining}
+        onJoin={async () => {
+          setShowJoinPromptModal(false);
+          await handleJoin();
+        }}
+        onDismiss={() => setShowJoinPromptModal(false)}
+      />
 
       {chatTarget && (
         <ChatRequestModal
@@ -1504,6 +1680,38 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
+  nearbyLocationBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#dbeafe',
+  },
+  nearbyLocationBannerText: {
+    fontSize: 11.5,
+    color: '#475569',
+    flex: 1,
+  },
+  nearbyRefreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+  },
+  nearbyRefreshBtnText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#2563eb',
+  },
+
   header: {
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 12, paddingVertical: 10,
@@ -1552,7 +1760,7 @@ const styles = StyleSheet.create({
   rulesBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
 
   // Messages
-  listContent: { padding: 14, gap: 10, paddingBottom: 8 },
+  listContent: { padding: 14, gap: 10, paddingBottom: 8, width: '100%', maxWidth: 960, alignSelf: 'center' },
   listContentEmpty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyBox: { alignItems: 'center', gap: 10 },
 
@@ -2397,5 +2605,193 @@ const styles = StyleSheet.create({
   editSaveText: {
     color: '#fff',
     fontWeight: '600',
+  },
+
+  // Modal Overlay
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+
+  // Not Member Overlay on Composer Bar
+  notMemberOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#ffffff',
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+    borderWidth: 1.5,
+    borderColor: '#c7d2fe',
+  },
+  notMemberOverlayContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    paddingHorizontal: 12,
+  },
+  notMemberIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#eef2ff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 8,
+  },
+  notMemberOverlayText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  notMemberJoinBadge: {
+    backgroundColor: '#0f172a',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  notMemberJoinBadgeText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+
+  // Join Prompt Card Modal
+  joinPromptCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 28,
+    padding: 24,
+    width: '100%',
+    maxWidth: 360,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  joinPromptAvatarWrapper: {
+    marginBottom: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  joinPromptAvatarImg: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+  },
+  joinBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#eef2ff',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 20,
+    marginBottom: 10,
+  },
+  joinBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#4338ca',
+  },
+  joinPromptTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0f172a',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  joinPromptSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    textAlign: 'center',
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  joinPromptMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  joinPromptMetaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#f8fafc',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  joinPromptMetaText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  joinPromptRulesBox: {
+    width: '100%',
+    backgroundColor: '#f8fafc',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  joinPromptRulesLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 4,
+  },
+  joinPromptRulesText: {
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 16,
+  },
+  joinPromptBtnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+  },
+  joinPromptCancelBtn: {
+    flex: 1,
+    paddingVertical: 13,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 16,
+    alignItems: 'center',
+  },
+  joinPromptCancelText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  joinPromptConfirmBtn: {
+    flex: 1.4,
+    paddingVertical: 13,
+    backgroundColor: '#0f172a',
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  joinPromptConfirmText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ffffff',
   },
 });
