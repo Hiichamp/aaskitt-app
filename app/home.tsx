@@ -27,6 +27,8 @@ import {
   ShoppingCart,
   Home as HomeIcon,
   Sparkles,
+  GraduationCap,
+  Briefcase,
   X,
   Store,
   Sparkle,
@@ -34,6 +36,7 @@ import {
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import BottomNavBar from '../components/BottomNavBar';
 
 type Product = {
@@ -54,22 +57,27 @@ type CategorySection = {
 };
 
 const CATEGORY_META: Record<string, { subtitle: string; bg: string; text: string; icon: any }> = {
-  'Fashion': { subtitle: 'Clothes, Accessories & More', bg: '#fce7f3', text: '#be185d', icon: Shirt },
-  'FMCG': { subtitle: 'Personal Care, Home Care & More', bg: '#dcfce7', text: '#15803d', icon: Wine },
-  'Electronics': { subtitle: 'Gadgets, Tech & Accessories', bg: '#fef3c7', text: '#b45309', icon: Smartphone },
+  'Education': { subtitle: 'Books, Study Notes & Materials', bg: '#e0e7ff', text: '#4338ca', icon: GraduationCap },
+  'Business': { subtitle: 'Services, B2B & Commercial', bg: '#fef3c7', text: '#b45309', icon: Briefcase },
+  'Fashion': { subtitle: 'Clothes, Footwear & Accessories', bg: '#fce7f3', text: '#be185d', icon: Shirt },
+  'Personal Care': { subtitle: 'Skincare, Wellness & Grooming', bg: '#dcfce7', text: '#15803d', icon: Sparkles },
+  'Electronics': { subtitle: 'Gadgets, Tech & Accessories', bg: '#ede9fe', text: '#6d28d9', icon: Smartphone },
   'Grocery': { subtitle: 'Daily Essentials & Fresh Needs', bg: '#e0f2fe', text: '#0369a1', icon: ShoppingCart },
-  'Home': { subtitle: 'Furniture, Decor & Kitchen', bg: '#f3e8ff', text: '#6b21a8', icon: HomeIcon },
-  'Beauty': { subtitle: 'Skincare, Makeup & Wellness', bg: '#ffe4e6', text: '#9f1239', icon: Sparkles },
+  'Home': { subtitle: 'Furniture, Decor & Kitchen', bg: '#fae8ff', text: '#86198f', icon: HomeIcon },
+  'Beauty': { subtitle: 'Makeup, Cosmetics & Fragrance', bg: '#ffe4e6', text: '#9f1239', icon: Sparkle },
+  'FMCG': { subtitle: 'Personal Care, Home Care & More', bg: '#dcfce7', text: '#15803d', icon: Sparkles },
 };
 
-// Top category cards list matching the screenshot
+// Top category cards list (Strictly ordered: Education, Business, Fashion, Personal Care, Electronics, then remaining)
 const CATEGORY_PILLS = [
+  { key: 'Education', label: 'Education', bg: '#e0e7ff', text: '#0f172a', icon: GraduationCap },
+  { key: 'Business', label: 'Business', bg: '#fef3c7', text: '#0f172a', icon: Briefcase },
   { key: 'Fashion', label: 'Fashion', bg: '#fce7f3', text: '#0f172a', icon: Shirt },
-  { key: 'FMCG', label: 'FMCG', bg: '#dcfce7', text: '#0f172a', icon: Wine },
-  { key: 'Electronics', label: 'Electronics', bg: '#fef3c7', text: '#0f172a', icon: Smartphone },
+  { key: 'Personal Care', label: 'Personal Care', bg: '#dcfce7', text: '#0f172a', icon: Sparkles },
+  { key: 'Electronics', label: 'Electronics', bg: '#ede9fe', text: '#0f172a', icon: Smartphone },
   { key: 'Grocery', label: 'Grocery', bg: '#e0f2fe', text: '#0f172a', icon: ShoppingCart },
-  { key: 'Home', label: 'Home', bg: '#f3e8ff', text: '#0f172a', icon: HomeIcon },
-  { key: 'Beauty', label: 'Beauty', bg: '#ffe4e6', text: '#0f172a', icon: Sparkles },
+  { key: 'Home', label: 'Home', bg: '#fae8ff', text: '#0f172a', icon: HomeIcon },
+  { key: 'Beauty', label: 'Beauty', bg: '#ffe4e6', text: '#0f172a', icon: Sparkle },
 ];
 
 const SkeletonProductCard = () => {
@@ -293,6 +301,7 @@ let memoryCachedSections: CategorySection[] | null = null;
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { requireName } = useAuth();
   const [sections, setSections] = useState<CategorySection[]>(memoryCachedSections || []);
   const [initialLoading, setInitialLoading] = useState(!memoryCachedSections || memoryCachedSections.length === 0);
   const [refreshing, setRefreshing] = useState(false);
@@ -302,12 +311,14 @@ export default function HomeScreen() {
   const fetchHome = useCallback(async (isPullRefresh = false) => {
     try {
       const data = await api.getHomeFeed(isPullRefresh);
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         memoryCachedSections = data;
         setSections(data);
-        AsyncStorage.setItem('cached_home_feed', JSON.stringify(data)).catch(() => {});
-      } else if (Array.isArray(data) && data.length === 0 && (!memoryCachedSections || memoryCachedSections.length === 0)) {
-        setSections([]);
+        if (data.length > 0) {
+          AsyncStorage.setItem('cached_home_feed', JSON.stringify(data)).catch(() => {});
+        } else {
+          AsyncStorage.removeItem('cached_home_feed').catch(() => {});
+        }
       }
     } catch (err) {
       console.warn('Error fetching home feed:', err);
@@ -341,9 +352,11 @@ export default function HomeScreen() {
 
 
   const handleWhatsApp = (phone?: string, productName?: string) => {
-    const num = phone ? phone.replace(/[^0-9]/g, '') : '919876543210';
-    const msg = encodeURIComponent(`Hi! I'm interested in ordering "${productName || 'this item'}" on Aaskitt.`);
-    Linking.openURL(`https://wa.me/${num}?text=${msg}`);
+    requireName(() => {
+      const num = phone ? phone.replace(/[^0-9]/g, '') : '919876543210';
+      const msg = encodeURIComponent(`Hi! I'm interested in ordering "${productName || 'this item'}" on Aaskitt.`);
+      Linking.openURL(`https://wa.me/${num}?text=${msg}`);
+    });
   };
 
   const filteredSections = useMemo(() => {

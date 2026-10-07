@@ -16,7 +16,7 @@ const SafeAvatar = ({ name, size = 18 }: { name: string; size?: number }) => {
 };
 
 export default function CommentThread({ postId, comments, loading, onNewComment, onMessageUser }: { postId: string, comments: any[], loading: boolean, onNewComment: (c: any) => void, onMessageUser: (u: any) => void }) {
-  const { requireName, anonymousId, nickname } = useAuth();
+  const { requireNickname, anonymousId, nickname } = useAuth();
   const [text, setText] = useState('');
   const [replyingTo, setReplyingTo] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -33,9 +33,9 @@ export default function CommentThread({ postId, comments, loading, onNewComment,
     }
   });
 
-  const handlePostComment = () => {
+  const handlePostComment = async () => {
     if (!text.trim()) return;
-    requireName(async () => {
+    requireNickname(async () => {
       if (!anonymousId || !nickname) return;
       setSubmitting(true);
       try {
@@ -133,7 +133,7 @@ export default function CommentThread({ postId, comments, loading, onNewComment,
             placeholderTextColor="#94a3b8"
             value={text}
             onChangeText={setText}
-            onFocus={() => { if(!nickname) requireName(() => {}) }}
+            onFocus={() => {}}
           />
           <TouchableOpacity 
             style={[styles.sendBtn, (!text.trim() || submitting) && styles.sendBtnDisabled]} 

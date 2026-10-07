@@ -36,6 +36,8 @@ type AuthContextType = {
   modalStep: 'google' | 'nickname' | 'interests' | 'profile';
   setModalStep: (step: 'google' | 'nickname' | 'interests' | 'profile') => void;
   requireName: (callback: () => void) => void;
+  requireNickname: (callback: () => void) => void;
+  requireGoogle: (callback: () => void) => void;
   saveNickname: (name: string) => Promise<{ success: boolean; nickname?: string; error?: string }>;
   saveInterests: (interests: string[]) => Promise<{ success: boolean; error?: string }>;
   interests: string[];
@@ -62,6 +64,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [joinedAt, setJoinedAt] = useState<string | null>(null);
   const [showNameModal, setShowNameModal] = useState(false);
   const [modalStep, setModalStep] = useState<'google' | 'nickname' | 'interests' | 'profile'>('google');
+  const [nextStepAfterNickname, setNextStepAfterNickname] = useState<'google' | null>(null);
   const [interests, setInterests] = useState<string[]>([]);
   const [pendingCallback, setPendingCallback] = useState<(() => void) | null>(null);
   const [ready, setReady] = useState(false);
@@ -192,8 +195,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setIsGoogleLinked(storedLinked === 'true');
         setGoogleEmail(storedEmail || null);
 
-        if (storedName) {
+        if (storedName && !storedName.startsWith('Guest_')) {
           setNickname(storedName);
+        } else {
+          setNickname(null);
         }
 
         // Restore interests from local storage
@@ -282,19 +287,39 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setup();
   }, []);
 
-  const requireName = (callback: () => void) => {
-    if (nickname) {
+  // Require nickname ONLY (for posting, creating community, joining community, commenting)
+  const requireNickname = (callback: () => void) => {
+    const hasNickname = nickname && !nickname.startsWith('Guest_');
+    if (hasNickname) {
       callback();
     } else {
       setPendingCallback(() => callback);
-      if (isGoogleLinked) {
-        setModalStep('nickname');
-      } else {
-        setModalStep('google');
-      }
+      setNextStepAfterNickname(null);
+      setModalStep('nickname');
       setShowNameModal(true);
     }
   };
+
+  // Require Google Sign-In (for messaging someone, chat requests, WhatsApp order)
+  const requireGoogle = (callback: () => void) => {
+    const hasNickname = nickname && !nickname.startsWith('Guest_');
+    if (hasNickname && isGoogleLinked) {
+      callback();
+    } else if (!hasNickname) {
+      // Step 1: Prompt nickname -> once nickname is set, automatically transition to Google sign-in!
+      setPendingCallback(() => callback);
+      setNextStepAfterNickname('google');
+      setModalStep('nickname');
+      setShowNameModal(true);
+    } else {
+      // Already has nickname, prompt Google sign-in
+      setPendingCallback(() => callback);
+      setModalStep('google');
+      setShowNameModal(true);
+    }
+  };
+
+  const requireName = requireNickname;
 
   const saveNickname = async (name: string): Promise<{ success: boolean; nickname?: string; error?: string }> => {
     if (!anonymousId) return { success: false, error: 'No active session' };
@@ -303,8 +328,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (res && res.nickname) {
         await AsyncStorage.setItem('nickname', res.nickname);
         setNickname(res.nickname);
-        // Transition to interests step instead of closing modal
-        setModalStep('interests');
+
+        if (nextStepAfterNickname === 'google') {
+          setNextStepAfterNickname(null);
+          setModalStep('google');
+          return { success: true, nickname: res.nickname };
+        }
+
+        setShowNameModal(false);
+        setModalStep('profile');
+        if (pendingCallback) {
+          const cb = pendingCallback;
+          setPendingCallback(null);
+          cb();
+        }
         return { success: true, nickname: res.nickname };
       } else {
         const errMsg = res?.error || 'Failed to choose nickname';
@@ -328,6 +365,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (res && res.success) {
         setInterests(selectedInterests);
         await AsyncStorage.setItem('userInterests', JSON.stringify(selectedInterests));
+        // If transitioning to Google sign-in (e.g. from requireGoogle),
+        // keep modal visible on the 'google' step and let Google sign-in complete the callback!
+        if (modalStep === 'google' || nextStepAfterNickname === 'google') {
+          setNextStepAfterNickname(null);
+          setModalStep('google');
+          setShowNameModal(true);
+          return { success: true };
+        }
+
         setShowNameModal(false);
         setModalStep('profile');
         if (pendingCallback) {
@@ -351,7 +397,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       let authPayload = googleData;
       if (!authPayload) {
-        authPayload = await performGoogleSignIn(anonymousId);
+        authPayload = await performGoogleSignIn(anonymousId, nickname);
       }
       if (!authPayload || (!authPayload.idToken && !authPayload.googleUser && !(authPayload as any)._backendResult)) {
         return;
@@ -368,6 +414,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           idToken: authPayload.idToken,
           googleUser: authPayload.googleUser,
           currentAnonymousId: anonymousId || undefined,
+          currentNickname: nickname || undefined,
         });
       }
 
@@ -420,11 +467,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             setPendingCallback(null);
             cb();
           }
+        } else if (nickname) {
+          // Session had a nickname set, save it for this user account
+          await AsyncStorage.setItem('nickname', nickname);
+          api.registerAnonymous(res.anonymousId, nickname).catch(() => {});
+          setShowNameModal(false);
+          setModalStep('profile');
+
+          if (pendingCallback) {
+            const cb = pendingCallback;
+            setPendingCallback(null);
+            cb();
+          }
         } else {
           // New Google user without nickname:
           await AsyncStorage.removeItem('nickname');
           setNickname(null);
-          // Transition modal step to 'nickname' so they pick their handle
           setModalStep('nickname');
           setShowNameModal(true);
         }
@@ -489,7 +547,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   return (
     <AuthContext.Provider value={{
       anonymousId, nickname, isGoogleLinked, googleEmail, location, locationName, isFallbackLocation, refreshLocation, socket, joinedAt,
-      showNameModal, setShowNameModal, modalStep, setModalStep, requireName, saveNickname,
+      showNameModal, setShowNameModal, modalStep, setModalStep, requireName, requireNickname, requireGoogle, saveNickname,
       saveInterests, interests, loginWithGoogle, logout, expoPushToken, ready, authLoading, setAuthLoading,
       communityUnreadCount, resetCommunityUnreadCount
     }}>

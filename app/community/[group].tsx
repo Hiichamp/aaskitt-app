@@ -14,6 +14,7 @@ import { API_URL } from '../../constants/config';
 import { timeAgo } from '../../utils/time';
 import { getNumericDistanceKm } from '../../utils/distance';
 import ChatRequestModal from '../../components/ChatRequestModal';
+import { UpvoteIcon, DownvoteIcon } from '../../components/VoteIcons';
 
 // ─── Safe Avatar ─────────────────────────────────────────────────────────────
 const SafeAvatar = ({ name, size = 42 }: { name: string; size?: number }) => {
@@ -349,7 +350,7 @@ function JoinGroupPromptModal({
 export default function GroupChatScreen() {
   const router = useRouter();
   const { group: groupId } = useLocalSearchParams<{ group: string }>();
-  const { anonymousId, nickname, socket, requireName, expoPushToken, location, locationName, refreshLocation, isFallbackLocation } = useAuth();
+  const { anonymousId, nickname, socket, requireName, requireNickname, requireGoogle, expoPushToken, location, locationName, refreshLocation, isFallbackLocation } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [groupInfo, setGroupInfo] = useState<any>(null);
@@ -409,7 +410,11 @@ export default function GroupChatScreen() {
   const isMod = groupInfo?.creatorId === anonymousId;
 
   // Compute available tags for this group (creator-defined tags or message-used tags)
+  // Nearby community group does NOT need category filters.
   const availableTags = useMemo(() => {
+    if (groupInfo?.name?.trim().toLowerCase() === 'nearby') {
+      return [];
+    }
     if (groupInfo?.tags && groupInfo.tags.length > 0) {
       return groupInfo.tags;
     }
@@ -421,7 +426,7 @@ export default function GroupChatScreen() {
       )
     );
     return usedTags;
-  }, [groupInfo?.tags, messages]);
+  }, [groupInfo?.name, groupInfo?.tags, messages]);
 
   // Keyboard listeners
   useEffect(() => {
@@ -510,43 +515,45 @@ export default function GroupChatScreen() {
   }, [groupId]);
 
   const handleJoin = async () => {
-    if (!nickname) { requireName(() => handleJoin()); return; }
-    setJoining(true);
-    try {
-      const res = await fetch(`${API_URL}/groups/${groupId}/join`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ anonymousId, nickname, expoPushToken: expoPushToken || undefined }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setIsMember(true);
-        setGroupInfo(data.group);
-        // Show rules after joining
-        const key = `community_rules_seen_${groupId}`;
-        const seen = await AsyncStorage.getItem(key);
-        if (!seen) {
-          setTimeout(() => setShowRules(true), 500);
-          await AsyncStorage.setItem(key, 'true');
+    requireNickname(async () => {
+      setJoining(true);
+      try {
+        const storedName = (await AsyncStorage.getItem('nickname')) || nickname || 'Anonymous';
+        const res = await fetch(`${API_URL}/groups/${groupId}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ anonymousId, nickname: storedName, expoPushToken: expoPushToken || undefined }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setIsMember(true);
+          setGroupInfo(data.group);
+          // Show rules after joining
+          const key = `community_rules_seen_${groupId}`;
+          const seen = await AsyncStorage.getItem(key);
+          if (!seen) {
+            setTimeout(() => setShowRules(true), 500);
+            await AsyncStorage.setItem(key, 'true');
+          }
+          // Fetch messages now
+          const messagesUrl = location?.latitude != null && location?.longitude != null
+            ? `${API_URL}/community/${groupId}?latitude=${location.latitude}&longitude=${location.longitude}&anonymousId=${anonymousId || ''}`
+            : `${API_URL}/community/${groupId}?anonymousId=${anonymousId || ''}`;
+          const mRes = await fetch(messagesUrl);
+          const mData = await mRes.json();
+          if (mRes.ok) {
+            setMessages(Array.isArray(mData) ? mData : []);
+            setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
+          }
+        } else {
+          Alert.alert('Error', data.error || 'Could not join group.');
         }
-        // Fetch messages now
-        const messagesUrl = location?.latitude != null && location?.longitude != null
-          ? `${API_URL}/community/${groupId}?latitude=${location.latitude}&longitude=${location.longitude}&anonymousId=${anonymousId || ''}`
-          : `${API_URL}/community/${groupId}?anonymousId=${anonymousId || ''}`;
-        const mRes = await fetch(messagesUrl);
-        const mData = await mRes.json();
-        if (mRes.ok) {
-          setMessages(Array.isArray(mData) ? mData : []);
-          setTimeout(() => flatListRef.current?.scrollToEnd({ animated: false }), 100);
-        }
-      } else {
-        Alert.alert('Error', data.error || 'Could not join group.');
+      } catch {
+        Alert.alert('Error', 'Network error.');
+      } finally {
+        setJoining(false);
       }
-    } catch {
-      Alert.alert('Error', 'Network error.');
-    } finally {
-      setJoining(false);
-    }
+    });
   };
 
   // Socket listeners
@@ -638,55 +645,56 @@ export default function GroupChatScreen() {
 
   const handleSend = async () => {
     if ((!text.trim() && !selectedImage) || sending) return;
-    if (!nickname) { requireName(() => handleSend()); return; }
 
-    // If user is not a member or mod yet, prompt them with the join modal (except Nearby group)
-    const isNearby = groupInfo?.name?.trim().toLowerCase() === 'nearby';
-    if (!isMember && !isMod && !isNearby) {
-      setShowJoinPromptModal(true);
-      return;
-    }
-
-    setSending(true);
-    try {
-      const res = await fetch(`${API_URL}/community/${groupId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          anonymousId, nickname,
-          text: text.trim(),
-          image: selectedImage || undefined,
-          tag: selectedTag || undefined,
-          replyTo: replyingTo?._id || undefined,
-          latitude: location?.latitude,
-          longitude: location?.longitude,
-          location: location ? { type: 'Point', coordinates: [location.longitude, location.latitude] } : undefined,
-        }),
-      });
-
-      if (res.ok) {
-        const savedMsg = await res.json();
-        setMessages(prev => {
-          if (prev.some(m => m._id === savedMsg._id)) return prev;
-          return [...prev, savedMsg];
-        });
-        setText('');
-        setSelectedImage(null);
-        setReplyingTo(null);
-        // If user posted without tag (or with different tag) while a top filter is active, reset to All
-        if (filterTag && (!selectedTag || selectedTag.toLowerCase() !== filterTag.toLowerCase())) {
-          setFilterTag(null);
-        }
-        setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-      } else {
-        const errData = await res.json().catch(() => ({}));
-        Alert.alert('Error', errData.error || 'Failed to send message.');
+    requireNickname(async () => {
+      // If user is not a member or mod yet, prompt them with the join modal (except Nearby group)
+      const isNearby = groupInfo?.name?.trim().toLowerCase() === 'nearby';
+      if (!isMember && !isMod && !isNearby) {
+        setShowJoinPromptModal(true);
+        return;
       }
-    } catch {
-      Alert.alert('Error', 'Failed to send message.');
-    } finally {
-      setSending(false);
-    }
+
+      setSending(true);
+      try {
+        const res = await fetch(`${API_URL}/community/${groupId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            anonymousId, nickname,
+            text: text.trim(),
+            image: selectedImage || undefined,
+            tag: selectedTag || undefined,
+            replyTo: replyingTo?._id || undefined,
+            latitude: location?.latitude,
+            longitude: location?.longitude,
+            location: location ? { type: 'Point', coordinates: [location.longitude, location.latitude] } : undefined,
+          }),
+        });
+
+        if (res.ok) {
+          const savedMsg = await res.json();
+          setMessages(prev => {
+            if (prev.some(m => m._id === savedMsg._id)) return prev;
+            return [...prev, savedMsg];
+          });
+          setText('');
+          setSelectedImage(null);
+          setReplyingTo(null);
+          // If user posted without tag (or with different tag) while a top filter is active, reset to All
+          if (filterTag && (!selectedTag || selectedTag.toLowerCase() !== filterTag.toLowerCase())) {
+            setFilterTag(null);
+          }
+          setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+        } else {
+          const errData = await res.json().catch(() => ({}));
+          Alert.alert('Error', errData.error || 'Failed to send message.');
+        }
+      } catch {
+        Alert.alert('Error', 'Failed to send message.');
+      } finally {
+        setSending(false);
+      }
+    });
   };
 
   const handleModDeleteMsg = (msgId: string) => {
@@ -845,37 +853,88 @@ export default function GroupChatScreen() {
   const submitComment = async (msgId: string) => {
     const txt = commentTexts[msgId]?.trim();
     if (!txt) return;
-    if (!nickname) { requireName(() => submitComment(msgId)); return; }
 
-    if (!isMember && !isMod) {
-      setShowJoinPromptModal(true);
-      return;
-    }
+    requireNickname(async () => {
+      if (!isMember && !isMod) {
+        setShowJoinPromptModal(true);
+        return;
+      }
 
-    const parentComment = replyingToComment[msgId] || null;
-    setSubmittingComment(prev => ({ ...prev, [msgId]: true }));
+      const parentComment = replyingToComment[msgId] || null;
+      setSubmittingComment(prev => ({ ...prev, [msgId]: true }));
+      try {
+        const res = await fetch(`${API_URL}/groups/${groupId || 'main'}/messages/${msgId}/comments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            anonymousId,
+            nickname,
+            text: txt,
+            parentCommentId: parentComment?._id || null,
+          }),
+        });
+        const newComment = await res.json();
+        setMessageComments(prev => {
+          const current = prev[msgId] || [];
+          return { ...prev, [msgId]: [...current, newComment] };
+        });
+        setMessages(prev => prev.map(m => m._id === msgId ? { ...m, commentsCount: (m.commentsCount || 0) + 1 } : m));
+        setCommentTexts(prev => ({ ...prev, [msgId]: '' }));
+        setReplyingToComment(prev => ({ ...prev, [msgId]: null }));
+      } catch (e) { console.error(e); }
+      finally { setSubmittingComment(prev => ({ ...prev, [msgId]: false })); }
+    });
+  };
+
+  // ─── Vote handler (upvote / downvote) ───
+  const handleVote = async (msgId: string, voteType: 'up' | 'down') => {
+    if (!anonymousId) return;
+    // Optimistic update
+    setMessages(prev => prev.map(m => {
+      if (m._id !== msgId) return m;
+      const ups = m.upvotes || [];
+      const downs = m.downvotes || [];
+      let newUps = [...ups];
+      let newDowns = [...downs];
+      if (voteType === 'up') {
+        if (newUps.includes(anonymousId)) {
+          newUps = newUps.filter((id: string) => id !== anonymousId);
+        } else {
+          newUps.push(anonymousId);
+          newDowns = newDowns.filter((id: string) => id !== anonymousId);
+        }
+      } else {
+        if (newDowns.includes(anonymousId)) {
+          newDowns = newDowns.filter((id: string) => id !== anonymousId);
+        } else {
+          newDowns.push(anonymousId);
+          newUps = newUps.filter((id: string) => id !== anonymousId);
+        }
+      }
+      return { ...m, upvotes: newUps, downvotes: newDowns };
+    }));
+    // Fire API
     try {
-      const res = await fetch(`${API_URL}/groups/${groupId || 'main'}/messages/${msgId}/comments`, {
+      await fetch(`${API_URL}/community/messages/${msgId}/vote`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          anonymousId,
-          nickname,
-          text: txt,
-          parentCommentId: parentComment?._id || null,
-        }),
+        body: JSON.stringify({ anonymousId, voteType }),
       });
-      const newComment = await res.json();
-      setMessageComments(prev => {
-        const current = prev[msgId] || [];
-        return { ...prev, [msgId]: [...current, newComment] };
-      });
-      setMessages(prev => prev.map(m => m._id === msgId ? { ...m, commentsCount: (m.commentsCount || 0) + 1 } : m));
-      setCommentTexts(prev => ({ ...prev, [msgId]: '' }));
-      setReplyingToComment(prev => ({ ...prev, [msgId]: null }));
-    } catch (e) { console.error(e); }
-    finally { setSubmittingComment(prev => ({ ...prev, [msgId]: false })); }
+    } catch (e) { console.error('Vote error:', e); }
   };
+
+  // Listen for real-time vote updates from other users
+  useEffect(() => {
+    if (!socket) return;
+    const onVoteUpdate = (data: any) => {
+      setMessages(prev => prev.map(m => {
+        if (m._id !== data.msgId) return m;
+        return { ...m, upvoteCount: data.upvoteCount, downvoteCount: data.downvoteCount };
+      }));
+    };
+    socket.on('communityVoteUpdate', onVoteUpdate);
+    return () => { socket.off('communityVoteUpdate', onVoteUpdate); };
+  }, [socket]);
 
   const renderItem = ({ item }: { item: any }) => {
     const isOwn = item.anonymousId === anonymousId;
@@ -884,6 +943,9 @@ export default function GroupChatScreen() {
     const categoryName = String(rawTag).replace(/^#/, '');
     const isExpanded = expandedMessageId === item._id;
     const itemComments = messageComments[item._id] || [];
+    const upvoteCount = (item.upvotes || []).length;
+    const downvoteCount = (item.downvotes || []).length;
+    const myVote = (item.upvotes || []).includes(anonymousId) ? 'up' : (item.downvotes || []).includes(anonymousId) ? 'down' : null;
 
     return (
       <View style={styles.messageCard}>
@@ -975,13 +1037,37 @@ export default function GroupChatScreen() {
               <Eye size={13} color="#64748b" />
               <Text style={styles.statPillText}>{item.views || 0}</Text>
             </View>
+            {/* Unified Reddit-style Vote Pill (▲ Upvote & ▼ Downvote) */}
+            <View style={[styles.statPillBtn, { paddingHorizontal: 3, paddingVertical: 2, flexDirection: 'row', alignItems: 'center' }]}>
+              <TouchableOpacity
+                onPress={() => handleVote(item._id, 'up')}
+                activeOpacity={0.7}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 3 }}
+              >
+                <UpvoteIcon size={16} active={myVote === 'up'} />
+                <Text style={[styles.statPillText, myVote === 'up' && { color: '#0f172a', fontWeight: '800' }]}>{upvoteCount}</Text>
+              </TouchableOpacity>
+
+              <View style={{ width: 1, height: 12, backgroundColor: '#e2e8f0', marginHorizontal: 2 }} />
+
+              <TouchableOpacity
+                onPress={() => handleVote(item._id, 'down')}
+                activeOpacity={0.7}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, paddingVertical: 3 }}
+              >
+                <DownvoteIcon size={16} active={myVote === 'down'} />
+                {downvoteCount > 0 ? (
+                  <Text style={[styles.statPillText, myVote === 'down' && { color: '#0f172a', fontWeight: '800' }]}>{downvoteCount}</Text>
+                ) : null}
+              </TouchableOpacity>
+            </View>
           </View>
 
           {!isOwn ? (
             <TouchableOpacity
               style={styles.messagePillBtn}
               onPress={() => {
-                requireName(() =>
+                requireGoogle(() =>
                   setChatTarget({
                     anonymousId: item.anonymousId,
                     nickname: item.nickname,
@@ -1089,7 +1175,7 @@ export default function GroupChatScreen() {
                         placeholderTextColor="#94a3b8"
                         value={commentTexts[item._id] || ''}
                         onChangeText={v => setCommentTexts(prev => ({ ...prev, [item._id]: v }))}
-                        onFocus={() => { if (!nickname) requireName(() => {}); }}
+                        onFocus={() => {}}
                         returnKeyType="send"
                         onSubmitEditing={() => submitComment(item._id)}
                         blurOnSubmit={false}
@@ -1134,7 +1220,8 @@ export default function GroupChatScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
+      <View style={styles.webWrapper}>
+        {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => {
@@ -1324,11 +1411,17 @@ export default function GroupChatScreen() {
                 {/* Top Input & Close/Photo Button Row */}
                 <View style={styles.composerInputRowTop}>
                   <TextInput
-                    style={styles.composerCardInput}
+                    style={[
+                      styles.composerCardInput,
+                      Platform.OS === 'web' && ({ outlineStyle: 'none', outline: 'none' } as any),
+                    ]}
                     placeholder="Type a message"
                     placeholderTextColor="#94a3b8"
                     value={text}
                     onChangeText={setText}
+                    onFocus={() => {
+                      requireNickname(() => {});
+                    }}
                     multiline
                     maxLength={500}
                   />
@@ -1398,7 +1491,14 @@ export default function GroupChatScreen() {
                     activeOpacity={0.92}
                     onPress={() => {
                       Keyboard.dismiss();
-                      setShowJoinPromptModal(true);
+                      const hasNickname = nickname && !nickname.startsWith('Guest_');
+                      if (!hasNickname) {
+                        requireNickname(() => {
+                          setShowJoinPromptModal(true);
+                        });
+                      } else {
+                        setShowJoinPromptModal(true);
+                      }
                     }}
                   >
                     <View style={styles.notMemberOverlayContent}>
@@ -1432,6 +1532,7 @@ export default function GroupChatScreen() {
         ) : null}
       </KeyboardAvoidingView>
       </View>
+      </View>
 
       {/* Join Community Prompt Modal */}
       <JoinGroupPromptModal
@@ -1440,7 +1541,9 @@ export default function GroupChatScreen() {
         joining={joining}
         onJoin={async () => {
           setShowJoinPromptModal(false);
-          await handleJoin();
+          setTimeout(() => {
+            handleJoin();
+          }, 150);
         }}
         onDismiss={() => setShowJoinPromptModal(false)}
       />
@@ -1471,7 +1574,7 @@ export default function GroupChatScreen() {
                   style={styles.profileModalMsgBtn}
                   onPress={() => {
                     setViewingProfile(null);
-                    requireName(() =>
+                    requireGoogle(() =>
                       setChatTarget({
                         anonymousId: viewingProfile.anonymousId,
                         nickname: viewingProfile.nickname,
@@ -1676,8 +1779,33 @@ export default function GroupChatScreen() {
   );
 }
 
+const WEB_COMMUNITY_MAX_WIDTH = 780;
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f8fafc' },
+  container: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    ...(Platform.OS === 'web' ? {
+      alignItems: 'center' as const,
+      backgroundColor: '#f1f5f9',
+    } : {}),
+  },
+  webWrapper: {
+    flex: 1,
+    width: '100%',
+    maxWidth: WEB_COMMUNITY_MAX_WIDTH,
+    backgroundColor: '#ffffff',
+    ...(Platform.OS === 'web' ? {
+      alignSelf: 'center' as const,
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: '#e2e8f0',
+      shadowColor: '#0f172a',
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.05,
+      shadowRadius: 16,
+    } : {}),
+  },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
   nearbyLocationBanner: {
@@ -1689,6 +1817,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#dbeafe',
+    width: '100%',
   },
   nearbyLocationBannerText: {
     fontSize: 11.5,
@@ -1714,9 +1843,10 @@ const styles = StyleSheet.create({
 
   header: {
     flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 12, paddingVertical: 10,
+    paddingHorizontal: 16, paddingVertical: 12,
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
     gap: 8,
+    width: '100%',
   },
   backBtn: {
     width: 36, height: 36, borderRadius: 18,
@@ -1729,7 +1859,12 @@ const styles = StyleSheet.create({
   },
   headerAvatarImg: { width: 36, height: 36, borderRadius: 18 },
   headerAvatarText: { color: '#fff', fontWeight: '800', fontSize: 14 },
-  headerTitle: { fontSize: 15, fontWeight: '800', color: '#0f172a', maxWidth: 150 },
+  headerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+    maxWidth: Platform.OS === 'web' ? 320 : 150,
+  },
   headerSub: { fontSize: 10, color: '#94a3b8', fontWeight: '600', marginTop: 1 },
   modLabel: { fontSize: 10, color: '#7c3aed', fontWeight: '700' },
 
@@ -1743,6 +1878,13 @@ const styles = StyleSheet.create({
   // Rules popup
   rulesOverlay: {
     position: 'absolute', bottom: 100, left: 14, right: 14, zIndex: 99,
+    ...(Platform.OS === 'web' ? {
+      maxWidth: 580,
+      width: '90%',
+      alignSelf: 'center' as const,
+      left: undefined,
+      right: undefined,
+    } : {}),
   },
   rulesCard: {
     backgroundColor: '#0f172a', borderRadius: 20, padding: 20,
@@ -1760,7 +1902,7 @@ const styles = StyleSheet.create({
   rulesBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
 
   // Messages
-  listContent: { padding: 14, gap: 10, paddingBottom: 8, width: '100%', maxWidth: 960, alignSelf: 'center' },
+  listContent: { padding: 14, gap: 10, paddingBottom: 8, width: '100%' },
   listContentEmpty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyBox: { alignItems: 'center', gap: 10 },
 
@@ -2094,6 +2236,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#0f172a',
     paddingVertical: 6,
+    ...(Platform.OS === 'web' ? {
+      outlineWidth: 0,
+      outlineColor: 'transparent',
+      outlineStyle: 'none' as any,
+    } : {}),
   },
   commentSendBtn: {
     width: 36,
@@ -2147,7 +2294,8 @@ const styles = StyleSheet.create({
   profileModalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'flex-end',
+    justifyContent: Platform.OS === 'web' ? 'center' : 'flex-end',
+    ...(Platform.OS === 'web' ? { alignItems: 'center' as const, padding: 20 } : {}),
   },
   profileModalSheet: {
     backgroundColor: '#fff',
@@ -2158,6 +2306,13 @@ const styles = StyleSheet.create({
     paddingBottom: 36,
     alignItems: 'center',
     gap: 10,
+    ...(Platform.OS === 'web' ? {
+      maxWidth: 480,
+      width: '100%',
+      alignSelf: 'center' as const,
+      borderRadius: 28,
+      marginBottom: 30,
+    } : {}),
   },
   profileModalHandle: {
     width: 40,
@@ -2308,6 +2463,11 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     paddingBottom: 4,
     fontWeight: '500',
+    ...(Platform.OS === 'web' ? {
+      outlineWidth: 0,
+      outlineColor: 'transparent',
+      outlineStyle: 'none' as any,
+    } : {}),
   },
   composerIconCircleBtn: {
     width: 32,
@@ -2492,6 +2652,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     maxHeight: '85%',
+    ...(Platform.OS === 'web' ? {
+      maxWidth: 540,
+      width: '100%',
+      alignSelf: 'center' as const,
+    } : {}),
   },
   editLabel: {
     fontSize: 11,

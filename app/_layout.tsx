@@ -111,6 +111,32 @@ function NotificationHandler() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const styleId = 'aaskitt-global-input-style';
+      if (!document.getElementById(styleId)) {
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          input, textarea, [contenteditable="true"] {
+            outline: none !important;
+            outline-style: none !important;
+            box-shadow: none !important;
+          }
+          input:focus, textarea:focus, [contenteditable="true"]:focus {
+            outline: none !important;
+            outline-style: none !important;
+            box-shadow: none !important;
+          }
+          *:focus {
+            outline: none !important;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    }
+  }, []);
+
   return (
     <ErrorBoundary>
       <AuthProvider>

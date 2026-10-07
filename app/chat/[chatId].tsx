@@ -330,8 +330,9 @@ export default function ChatScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
+      <View style={styles.webWrapper}>
+        {/* Header */}
+        <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <ArrowLeft size={20} color="#0f172a" />
         </TouchableOpacity>
@@ -422,6 +423,7 @@ export default function ChatScreen() {
           </View>
         </View>
       </KeyboardAvoidingView>
+      </View>
 
       <ImageViewer
         images={viewingImages}
@@ -435,14 +437,40 @@ export default function ChatScreen() {
   );
 }
 
+const CHAT_MAX_WIDTH = 760;
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f0f4f8' },
+  container: {
+    flex: 1,
+    backgroundColor: '#ffffff',
+    ...(Platform.OS === 'web' ? {
+      alignItems: 'center' as const,
+      backgroundColor: '#f1f5f9',
+    } : {}),
+  },
+  webWrapper: {
+    flex: 1,
+    width: '100%',
+    maxWidth: CHAT_MAX_WIDTH,
+    backgroundColor: '#f0f4f8',
+    ...(Platform.OS === 'web' ? {
+      alignSelf: 'center' as const,
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: '#e2e8f0',
+      shadowColor: '#0f172a',
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.05,
+      shadowRadius: 16,
+    } : {}),
+  },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 14, paddingVertical: 10,
+    paddingHorizontal: 16, paddingVertical: 12,
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+    width: '100%',
   },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center' },
   headerInfo: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -500,6 +528,11 @@ const styles = StyleSheet.create({
     borderRadius: 22, borderWidth: 1.5, borderColor: '#e2e8f0',
     paddingHorizontal: 16, paddingVertical: 10,
     fontSize: 15, color: '#0f172a', maxHeight: 110,
+    ...(Platform.OS === 'web' ? {
+      outlineWidth: 0,
+      outlineColor: 'transparent',
+      outlineStyle: 'none' as any,
+    } : {}),
   },
   sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' },
   sendBtnDisabled: { backgroundColor: '#e2e8f0' },

@@ -71,14 +71,14 @@ import { api } from '../services/api';
 import PostCard from '../components/PostCard';
 import BottomNavBar from '../components/BottomNavBar';
 
-const CATEGORIES = ['Fashion', 'FMCG', 'Electronics', 'Grocery', 'Home', 'Beauty'];
+const CATEGORIES = ['Education', 'Business', 'Fashion', 'Personal Care', 'Electronics', 'Grocery', 'Home', 'Beauty'];
 
 // In-memory seller cache per anonymousId for instant 0ms profile rendering
 let memorySellerCache: Record<string, any> = {};
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, joinedAt, logout, requireName, isGoogleLinked, setShowNameModal, setModalStep } = useAuth();
+  const { anonymousId, nickname, joinedAt, logout, requireName, requireGoogle, isGoogleLinked, setShowNameModal, setModalStep } = useAuth();
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export default function ProfileScreen() {
   const [prodName, setProdName] = useState('');
   const [prodDesc, setProdDesc] = useState('');
   const [prodPrice, setProdPrice] = useState('');
-  const [prodCategory, setProdCategory] = useState('Fashion');
+  const [prodCategory, setProdCategory] = useState('Education');
   const [prodImages, setProdImages] = useState<string[]>([]);
   const [addingProduct, setAddingProduct] = useState(false);
   const [activeSection, setActiveSection] = useState<'posts' | 'seller'>(cached?.isSeller ? 'seller' : 'posts');
@@ -373,6 +373,12 @@ export default function ProfileScreen() {
       else Alert.alert('Required', 'Please enter a valid price');
       return;
     }
+    if (!prodImages || prodImages.length === 0) {
+      const msg = 'Product image is required! Please add at least 1 image to publish.';
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Image Required', msg);
+      return;
+    }
     if (!anonymousId) return;
 
     setAddingProduct(true);
@@ -559,7 +565,7 @@ export default function ProfileScreen() {
                     style={styles.sellerPromoBtn}
                     activeOpacity={0.88}
                     onPress={() => {
-                      requireName(() => setShowSellerRegister(true));
+                      requireGoogle(() => setShowSellerRegister(true));
                     }}
                   >
                     <Text style={styles.sellerPromoBtnText}>Become a Seller</Text>

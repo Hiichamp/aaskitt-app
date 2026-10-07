@@ -221,11 +221,12 @@ export default function NameModal() {
   };
 
   // Determine which UI state to display
+  const hasCustomNickname = nickname && !nickname.startsWith('Guest_');
   // interests step = user already has nickname but needs to pick interests (returning user)
-  const isInterestsOnlyStep = modalStep === 'interests' && !!nickname;
+  const isInterestsOnlyStep = modalStep === 'interests' && hasCustomNickname;
   // nickname step = needs nickname (and interests together on same screen)
-  const isNicknameStep = (modalStep === 'nickname' || modalStep === 'interests') && !nickname;
-  const isProfileStep = modalStep === 'profile' || (!!nickname && modalStep !== 'nickname' && !isInterestsOnlyStep);
+  const isNicknameStep = (modalStep === 'nickname' || modalStep === 'interests') && !hasCustomNickname;
+  const isProfileStep = modalStep === 'profile';
 
   return (
     <Modal visible={showNameModal} transparent animationType="fade">
@@ -532,12 +533,12 @@ export default function NameModal() {
                   <>
                     <View style={styles.badgeWrap}>
                       <Sparkles size={16} color="#4338ca" />
-                      <Text style={styles.badgeText}>Anonymous & Safe</Text>
+                      <Text style={styles.badgeText}>Sign-In Required</Text>
                     </View>
 
-                    <Text style={styles.title}>Join the Conversation</Text>
+                    <Text style={styles.title}>Continue with Google</Text>
                     <Text style={styles.subtitle}>
-                      Sign in with Google to get your permanent anonymous identity. Your real identity is never revealed to anyone.
+                      Continue with Google to verify your account, become a seller, and connect with people.
                     </Text>
 
                     {errorMsg && (
@@ -560,7 +561,7 @@ export default function NameModal() {
                     {/* Privacy note */}
                     <View style={styles.privacyRow}>
                       <Shield size={13} color="#64748b" />
-                      <Text style={styles.privacyText}>Choose your custom nickname in the next step</Text>
+                      <Text style={styles.privacyText}>100% secure · Your identity remains anonymous to others</Text>
                     </View>
 
                     <TouchableOpacity style={styles.closeGuestBtn} onPress={() => setShowNameModal(false)}>

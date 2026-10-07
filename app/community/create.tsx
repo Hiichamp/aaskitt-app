@@ -64,53 +64,54 @@ export default function CreateGroupScreen() {
 
   // ── Create group ────────────────────────────────────────────────────────────
   const handleCreate = async () => {
-    if (!nickname) { requireName(() => handleCreate()); return; }
-    if (!name.trim()) {
-      Alert.alert('Group name required', 'Please enter a name for your group.');
-      return;
-    }
-    setLoading(true);
-    try {
-      // Upload DP to Cloudinary via backend if selected
-      let dpUrl: string | null = null;
-      if (dpBase64) {
-        try {
-          dpUrl = await uploadGroupDp(dpBase64, API_URL);
-        } catch {
-          // non-blocking — continue without DP
+    requireName(async () => {
+      if (!name.trim()) {
+        Alert.alert('Group name required', 'Please enter a name for your group.');
+        return;
+      }
+      setLoading(true);
+      try {
+        // Upload DP to Cloudinary via backend if selected
+        let dpUrl: string | null = null;
+        if (dpBase64) {
+          try {
+            dpUrl = await uploadGroupDp(dpBase64, API_URL);
+          } catch {
+            // non-blocking — continue without DP
+          }
         }
-      }
 
-      const res = await fetch(`${API_URL}/groups`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          creatorId: anonymousId,
-          creatorNickname: nickname,
-          name: name.trim(),
-          rules: rules.trim(),
-          tags,
-          dp: dpUrl,
-          latitude: location?.latitude,
-          longitude: location?.longitude,
-          expoPushToken: expoPushToken || undefined,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setCreatedGroup(data);
-        setCreated(true);
-        Animated.spring(checkAnim, {
-          toValue: 1, useNativeDriver: true, tension: 50, friction: 6,
-        }).start();
-      } else {
-        Alert.alert('Error', data.error || 'Failed to create group.');
+        const res = await fetch(`${API_URL}/groups`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            creatorId: anonymousId,
+            creatorNickname: nickname,
+            name: name.trim(),
+            rules: rules.trim(),
+            tags,
+            dp: dpUrl,
+            latitude: location?.latitude,
+            longitude: location?.longitude,
+            expoPushToken: expoPushToken || undefined,
+          }),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          setCreatedGroup(data);
+          setCreated(true);
+          Animated.spring(checkAnim, {
+            toValue: 1, useNativeDriver: true, tension: 50, friction: 6,
+          }).start();
+        } else {
+          Alert.alert('Error', data.error || 'Failed to create group.');
+        }
+      } catch {
+        Alert.alert('Error', 'Network error. Please try again.');
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      Alert.alert('Error', 'Network error. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    });
   };
 
   // ── Success screen ──────────────────────────────────────────────────────────
@@ -336,6 +337,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingVertical: 12,
     backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+    maxWidth: 680, width: '100%', alignSelf: 'center',
   },
   backBtn: {
     width: 36, height: 36, borderRadius: 18,
@@ -343,7 +345,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 17, fontWeight: '800', color: '#0f172a' },
 
-  form: { padding: 20, gap: 24, paddingBottom: 120 },
+  form: { padding: 20, gap: 24, paddingBottom: 120, maxWidth: 680, width: '100%', alignSelf: 'center' },
 
   // ── DP Picker ──
   dpSection: { alignItems: 'center', paddingVertical: 8 },

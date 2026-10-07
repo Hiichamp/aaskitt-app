@@ -87,7 +87,12 @@ export default function PostScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 16, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' },
+  header: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 16, paddingVertical: 16,
+    backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
+    maxWidth: 960, width: '100%', alignSelf: 'center',
+  },
   headerTitle: { fontSize: 18, fontWeight: '800', color: '#0f172a' },
   backBtn: { padding: 4 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },

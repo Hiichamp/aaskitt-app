@@ -29,7 +29,7 @@ type PostCardProps = {
 
 export default function PostCard({ post, onDelete, expanded: propExpanded, onToggleExpand, chatPartnerIds }: PostCardProps) {
   const router = useRouter();
-  const { anonymousId, nickname, location, socket, requireName, interests } = useAuth();
+  const { anonymousId, nickname, location, socket, requireGoogle, interests } = useAuth();
   const [localExpanded, setLocalExpanded] = useState(false);
   const isExpanded = propExpanded !== undefined ? propExpanded : localExpanded;
 
@@ -319,7 +319,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
           <TouchableOpacity
             style={styles.msgBtn}
             onPress={() => {
-              requireName(() => {
+              requireGoogle(() => {
                 setChatTarget({
                   anonymousId: post.anonymousId,
                   nickname: post.nickname || 'Anonymous',
@@ -381,7 +381,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
                 style={styles.profileModalMsgBtn}
                 onPress={() => {
                   setViewingProfile(null);
-                  requireName(() =>
+                  requireGoogle(() =>
                     setChatTarget({
                       anonymousId: viewingProfile.anonymousId,
                       nickname: viewingProfile.nickname,

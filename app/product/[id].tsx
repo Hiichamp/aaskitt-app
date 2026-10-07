@@ -28,6 +28,7 @@ import {
 } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { api, productMemoryCache } from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 type Product = {
   _id: string;
@@ -44,20 +45,27 @@ type Product = {
 };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const PRODUCT_MAX_WIDTH = 680;
+const isWeb = Platform.OS === 'web';
 
 export default function ProductDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { requireName } = useAuth();
 
   const cachedProduct = id ? productMemoryCache.get(id) : null;
   const [product, setProduct] = useState<Product | null>(cachedProduct || null);
   const [loading, setLoading] = useState(!cachedProduct);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [containerWidth, setContainerWidth] = useState(
+    isWeb ? Math.min(SCREEN_WIDTH, PRODUCT_MAX_WIDTH) : SCREEN_WIDTH
+  );
+  const carouselHeight = isWeb ? 420 : Math.min(containerWidth, 380);
   const carouselRef = React.useRef<ScrollView>(null);
 
   const handleSelectImage = (index: number) => {
     setActiveImageIndex(index);
-    carouselRef.current?.scrollTo({ x: index * SCREEN_WIDTH, animated: true });
+    carouselRef.current?.scrollTo({ x: index * containerWidth, animated: true });
   };
 
   useEffect(() => {
@@ -81,11 +89,13 @@ export default function ProductDetailScreen() {
 
   const handleWhatsApp = () => {
     if (!product) return;
-    const num = product.sellerPhone ? product.sellerPhone.replace(/[^0-9]/g, '') : '919876543210';
-    const msg = encodeURIComponent(
-      `Hello! I found "${product.name}" (₹${product.price}) on Aaskitt.\nShop: ${product.sellerName || 'Seller'}\nLocation: ${product.sellerLocation || 'Local'}\nPayment: Cash on Delivery (COD)\nI would like to place an order.`
-    );
-    Linking.openURL(`https://wa.me/${num}?text=${msg}`);
+    requireName(() => {
+      const num = product.sellerPhone ? product.sellerPhone.replace(/[^0-9]/g, '') : '919876543210';
+      const msg = encodeURIComponent(
+        `Hello! I found "${product.name}" (₹${product.price}) on Aaskitt.\nShop: ${product.sellerName || 'Seller'}\nLocation: ${product.sellerLocation || 'Local'}\nPayment: Cash on Delivery (COD)\nI would like to place an order.`
+      );
+      Linking.openURL(`https://wa.me/${num}?text=${msg}`);
+    });
   };
 
   const handleShare = async () => {
@@ -100,16 +110,18 @@ export default function ProductDetailScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.circleBtn}>
-            <ChevronLeft size={24} color="#0f172a" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Product Details</Text>
-          <View style={{ width: 40 }} />
-        </View>
-        <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color="#4f46e5" />
-          <Text style={styles.loadingText}>Loading product details...</Text>
+        <View style={styles.webWrapper}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.circleBtn}>
+              <ChevronLeft size={24} color="#0f172a" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Product Details</Text>
+            <View style={{ width: 40 }} />
+          </View>
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color="#4f46e5" />
+            <Text style={styles.loadingText}>Loading product details...</Text>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -118,21 +130,23 @@ export default function ProductDetailScreen() {
   if (!product) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.circleBtn}>
-            <ChevronLeft size={24} color="#0f172a" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Product</Text>
-          <View style={{ width: 40 }} />
-        </View>
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyTitle}>Product not found</Text>
-          <TouchableOpacity
-            style={styles.backHomeBtn}
-            onPress={() => router.replace('/home')}
-          >
-            <Text style={styles.backHomeBtnText}>Go to Marketplace</Text>
-          </TouchableOpacity>
+        <View style={styles.webWrapper}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.circleBtn}>
+              <ChevronLeft size={24} color="#0f172a" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Product</Text>
+            <View style={{ width: 40 }} />
+          </View>
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyTitle}>Product not found</Text>
+            <TouchableOpacity
+              style={styles.backHomeBtn}
+              onPress={() => router.replace('/home')}
+            >
+              <Text style={styles.backHomeBtnText}>Go to Marketplace</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -147,53 +161,62 @@ export default function ProductDetailScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      {/* Floating Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.circleBtn}
-          activeOpacity={0.8}
-        >
-          <ChevronLeft size={22} color="#0f172a" />
-        </TouchableOpacity>
-
-        <View style={styles.headerActions}>
+      <View
+        style={styles.webWrapper}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - containerWidth) > 2) {
+            setContainerWidth(w);
+          }
+        }}
+      >
+        {/* Floating Header */}
+        <View style={styles.header}>
           <TouchableOpacity
+            onPress={() => router.back()}
             style={styles.circleBtn}
-            onPress={handleShare}
             activeOpacity={0.8}
           >
-            <Share2 size={18} color="#0f172a" />
+            <ChevronLeft size={22} color="#0f172a" />
           </TouchableOpacity>
-        </View>
-      </View>
 
-      <ScrollView
-        style={styles.body}
-        contentContainerStyle={styles.bodyContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Amazon-Style Gallery Carousel */}
-        <View style={styles.carouselContainer}>
-          <ScrollView
-            ref={carouselRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={(e) => {
-              const idx = Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH);
-              setActiveImageIndex(idx);
-            }}
-          >
-            {images.map((img, i) => (
-              <Image
-                key={i}
-                source={{ uri: img }}
-                style={styles.galleryImage}
-                resizeMode="cover"
-              />
-            ))}
-          </ScrollView>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.circleBtn}
+              onPress={handleShare}
+              activeOpacity={0.8}
+            >
+              <Share2 size={18} color="#0f172a" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <ScrollView
+          style={styles.body}
+          contentContainerStyle={styles.bodyContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Amazon-Style Gallery Carousel */}
+          <View style={[styles.carouselContainer, { width: containerWidth, height: carouselHeight }]}>
+            <ScrollView
+              ref={carouselRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(e) => {
+                const idx = Math.round(e.nativeEvent.contentOffset.x / (containerWidth || 1));
+                setActiveImageIndex(idx);
+              }}
+            >
+              {images.map((img, i) => (
+                <Image
+                  key={i}
+                  source={{ uri: img }}
+                  style={[styles.galleryImage, { width: containerWidth, height: carouselHeight }]}
+                  resizeMode={isWeb ? "contain" : "cover"}
+                />
+              ))}
+            </ScrollView>
 
           {/* Amazon-style Image Counter Overlay (e.g. 1 / 4) */}
           {images.length > 1 && (
@@ -377,6 +400,7 @@ export default function ProductDetailScreen() {
           <Text style={styles.orderWhatsAppCTAText}>Order on WhatsApp</Text>
         </TouchableOpacity>
       </View>
+      </View>
     </SafeAreaView>
   );
 }
@@ -385,6 +409,27 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#ffffff',
+    ...(isWeb ? {
+      alignItems: 'center',
+      backgroundColor: '#f1f5f9',
+    } : {}),
+  },
+  webWrapper: {
+    flex: 1,
+    width: '100%',
+    maxWidth: PRODUCT_MAX_WIDTH,
+    backgroundColor: '#ffffff',
+    position: 'relative',
+    ...(isWeb ? {
+      alignSelf: 'center',
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: '#e2e8f0',
+      shadowColor: '#0f172a',
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.06,
+      shadowRadius: 16,
+    } : {}),
   },
   header: {
     flexDirection: 'row',
@@ -395,6 +440,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#f8fafc',
+    width: '100%',
   },
   circleBtn: {
     width: 40,
@@ -423,14 +469,12 @@ const styles = StyleSheet.create({
 
   // Carousel
   carouselContainer: {
-    width: SCREEN_WIDTH,
-    height: 350,
     backgroundColor: '#f8fafc',
     position: 'relative',
+    overflow: 'hidden',
   },
   galleryImage: {
-    width: SCREEN_WIDTH,
-    height: 350,
+    backgroundColor: '#f8fafc',
   },
   counterBadge: {
     position: 'absolute',
@@ -767,6 +811,11 @@ const styles = StyleSheet.create({
     paddingBottom: Platform.OS === 'ios' ? 24 : 14,
     borderTopWidth: 1,
     borderTopColor: '#f1f5f9',
+    ...(isWeb ? {
+      maxWidth: PRODUCT_MAX_WIDTH,
+      width: '100%',
+      alignSelf: 'center',
+    } : {}),
     ...Platform.select({
       ios: {
         shadowColor: '#000',

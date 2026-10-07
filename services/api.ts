@@ -15,7 +15,7 @@ export const productMemoryCache = new Map<string, any>();
 export const categoryCacheFromHome = new Map<string, any[]>();
 
 export const api = {
-  googleAuth: async (data: { idToken?: string; googleUser?: any; currentAnonymousId?: string }) => {
+  googleAuth: async (data: { idToken?: string; googleUser?: any; currentAnonymousId?: string; currentNickname?: string }) => {
     const res = await fetch(`${API_URL}/auth/google`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

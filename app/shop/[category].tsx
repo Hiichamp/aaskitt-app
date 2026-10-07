@@ -27,6 +27,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, categoryCacheFromHome } from '../../services/api';
 import BottomNavBar from '../../components/BottomNavBar';
+import { useAuth } from '../../contexts/AuthContext';
 
 type Product = {
   _id: string;
@@ -74,6 +75,7 @@ const SkeletonCard = () => {
 export default function CategoryScreen() {
   const router = useRouter();
   const { category } = useLocalSearchParams<{ category: string }>();
+  const { requireName } = useAuth();
 
   const cacheKey = category ? category.toLowerCase().trim() : '';
   const instantData = getInstantCacheData(cacheKey);
@@ -87,12 +89,14 @@ export default function CategoryScreen() {
     if (!category) return;
     try {
       const data = await api.getProductsByCategory(category);
-      if (data && Array.isArray(data.products) && data.products.length > 0) {
+      if (data && Array.isArray(data.products)) {
         memoryCategoryCache[cacheKey] = data.products;
         setProducts(data.products);
-        AsyncStorage.setItem(`cached_cat_${cacheKey}`, JSON.stringify(data.products)).catch(() => {});
-      } else if (instantData.length === 0) {
-        setProducts([]);
+        if (data.products.length > 0) {
+          AsyncStorage.setItem(`cached_cat_${cacheKey}`, JSON.stringify(data.products)).catch(() => {});
+        } else {
+          AsyncStorage.removeItem(`cached_cat_${cacheKey}`).catch(() => {});
+        }
       }
     } catch (err) {
       console.warn('Error fetching category products:', err);
@@ -134,9 +138,11 @@ export default function CategoryScreen() {
 
 
   const handleWhatsApp = (phone?: string, productName?: string) => {
-    const num = phone ? phone.replace(/[^0-9]/g, '') : '919876543210';
-    const msg = encodeURIComponent(`Hi! I'm interested in ordering "${productName || 'this product'}" from Aaskitt.`);
-    Linking.openURL(`https://wa.me/${num}?text=${msg}`);
+    requireName(() => {
+      const num = phone ? phone.replace(/[^0-9]/g, '') : '919876543210';
+      const msg = encodeURIComponent(`Hi! I'm interested in ordering "${productName || 'this product'}" from Aaskitt.`);
+      Linking.openURL(`https://wa.me/${num}?text=${msg}`);
+    });
   };
 
   const filteredProducts = useMemo(() => {

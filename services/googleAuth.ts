@@ -3,9 +3,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 import { API_URL } from '../constants/config';
 
-// Google strictly requires registered domains for OAuth (rejects local LAN IPs like 10.x / 192.168.x).
-// Physical device testing uses https://backend.aaskitt.com
-// Always use production backend domain for mobile (Android/iOS)
+// Google strictly requires registered domains for OAuth (rejects local LAN IPs like 172.x / 192.168.x with Error 400).
 const OAUTH_BASE_URL = Platform.OS === 'web' ? 'http://localhost:5000' : 'https://backend.aaskitt.com';
 
 // Ensure WebBrowser completes auth session if redirected back
@@ -42,16 +40,22 @@ const GOOGLE_WEB_CLIENT_ID = '600387765525-tg6rnfkkv19mhu2v7bcrjhegjp9pp6fb.apps
  * - In-App Browser (Expo Go & Standalone): Secure Backend OAuth Bridge (No auth.expo.io dependency).
  * - Web Browser (Chrome/Firefox/Safari): Official Google Identity Services (GSI) / OAuth Popup Window.
  */
-export async function performGoogleSignIn(currentAnonymousId?: string | null): Promise<GoogleAuthResult> {
+export async function performGoogleSignIn(
+  currentAnonymousId?: string | null,
+  currentNickname?: string | null
+): Promise<GoogleAuthResult> {
   if (Platform.OS === 'web') {
     return performWebGoogleSignIn();
   }
 
   // Mobile (Android / iOS / Expo Go): In-App Browser OAuth Bridge
-  return performInAppBrowserGoogleSignIn(currentAnonymousId);
+  return performInAppBrowserGoogleSignIn(currentAnonymousId, currentNickname);
 }
 
-async function performInAppBrowserGoogleSignIn(currentAnonymousId?: string | null): Promise<GoogleAuthResult> {
+async function performInAppBrowserGoogleSignIn(
+  currentAnonymousId?: string | null,
+  currentNickname?: string | null
+): Promise<GoogleAuthResult> {
   // Deep-link URI the backend will redirect back to after sign-in
   const returnUrl = AuthSession.makeRedirectUri({
     scheme: 'aaskittapp',
@@ -60,7 +64,10 @@ async function performInAppBrowserGoogleSignIn(currentAnonymousId?: string | nul
 
   // ALWAYS use the production backend URL so Google GSI accepts the JavaScript origin.
   // Local IPs (10.x.x.x / 192.168.x.x) are NOT whitelisted by Google → origin_mismatch.
-  const authUrl = `${OAUTH_BASE_URL}/api/auth/google/oauth?returnUrl=${encodeURIComponent(returnUrl)}&anonId=${encodeURIComponent(currentAnonymousId || '')}`;
+  let authUrl = `${OAUTH_BASE_URL}/api/auth/google/oauth?returnUrl=${encodeURIComponent(returnUrl)}&anonId=${encodeURIComponent(currentAnonymousId || '')}`;
+  if (currentNickname && !currentNickname.startsWith('Guest_')) {
+    authUrl += `&nickname=${encodeURIComponent(currentNickname)}`;
+  }
   
   console.log('[GoogleAuth] Opening OAuth bridge:', authUrl);
   const result = await WebBrowser.openAuthSessionAsync(authUrl, returnUrl);

@@ -4,6 +4,7 @@ import {
   ActivityIndicator, RefreshControl, Alert, Modal, Image,
   TextInput, ScrollView
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import {
@@ -116,7 +117,7 @@ function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => voi
 // ─── Main Community Screen ────────────────────────────────────────────────────
 export default function CommunityIndexScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, requireName, expoPushToken, resetCommunityUnreadCount, location, locationName, refreshLocation, interests } = useAuth();
+  const { anonymousId, nickname, requireName, requireNickname, expoPushToken, resetCommunityUnreadCount, location, locationName, refreshLocation, interests } = useAuth();
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -243,27 +244,31 @@ export default function CommunityIndexScreen() {
   };
 
   const handleJoinConfirm = async () => {
-    if (!pendingGroup || !nickname) return;
-    setJoining(true);
-    try {
-      const res = await fetch(`${API_URL}/groups/${pendingGroup._id}/join`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ anonymousId, nickname, expoPushToken: expoPushToken || undefined }),
-      });
-      if (res.ok) {
-        const groupId = pendingGroup._id;
-        setPendingGroup(null);
-        router.push(`/community/${groupId}`);
-      } else {
-        const data = await res.json();
-        Alert.alert('Error', data.error || 'Could not join group.');
+    if (!pendingGroup) return;
+    const targetGroup = pendingGroup;
+    setPendingGroup(null);
+    const reqNick = requireNickname || requireName;
+    reqNick(async () => {
+      setJoining(true);
+      try {
+        const storedName = (await AsyncStorage.getItem('nickname')) || nickname || 'Anonymous';
+        const res = await fetch(`${API_URL}/groups/${targetGroup._id}/join`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ anonymousId, nickname: storedName, expoPushToken: expoPushToken || undefined }),
+        });
+        if (res.ok) {
+          router.push(`/community/${targetGroup._id}`);
+        } else {
+          const data = await res.json().catch(() => ({}));
+          Alert.alert('Error', data.error || 'Could not join group.');
+        }
+      } catch {
+        Alert.alert('Error', 'Network error.');
+      } finally {
+        setJoining(false);
       }
-    } catch {
-      Alert.alert('Error', 'Network error.');
-    } finally {
-      setJoining(false);
-    }
+    });
   };
 
   const [showAllRecommended, setShowAllRecommended] = useState(false);
@@ -388,15 +393,15 @@ export default function CommunityIndexScreen() {
       return;
     }
 
-    // If not existing yet, create or join automatically
-    if (!nickname) {
-      requireName(() => {});
-      return;
-    }
+    // If not existing yet, creating a group requires registration
+    requireName(async () => {
+      if (!anonymousId || !nickname) {
+        return;
+      }
 
-    setJoining(true);
-    try {
-      const res = await fetch(`${API_URL}/groups`, {
+      setJoining(true);
+      try {
+        const res = await fetch(`${API_URL}/groups`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -423,6 +428,7 @@ export default function CommunityIndexScreen() {
     } finally {
       setJoining(false);
     }
+    });
   };
 
   // Reusable Recommended Carousel component
@@ -519,7 +525,10 @@ export default function CommunityIndexScreen() {
                   if (isMod || isMember) {
                     handleGroupPress(item);
                   } else {
-                    setPendingGroup(item);
+                    const reqNick = requireNickname || requireName;
+                    reqNick(() => {
+                      setPendingGroup(item);
+                    });
                   }
                 }}
                 activeOpacity={0.8}
@@ -580,7 +589,7 @@ export default function CommunityIndexScreen() {
         </View>
         <TouchableOpacity
           style={styles.createBtn}
-          onPress={() => router.push('/community/create')}
+          onPress={() => requireName(() => router.push('/community/create'))}
           activeOpacity={0.85}
         >
           <Plus size={16} color="#ffffff" strokeWidth={2.5} />
@@ -636,7 +645,7 @@ export default function CommunityIndexScreen() {
               <Text style={styles.emptyText}>Create a new community and invite members!</Text>
               <TouchableOpacity
                 style={styles.emptyCreateBtn}
-                onPress={() => router.push('/community/create')}
+                onPress={() => requireName(() => router.push('/community/create'))}
               >
                 <Plus size={16} color="#ffffff" />
                 <Text style={styles.emptyCreateText}>Create Community</Text>
@@ -665,8 +674,10 @@ export default function CommunityIndexScreen() {
                 <TouchableOpacity
                   style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, gap: 5 }}
                   onPress={() => {
-                    setShowAllRecommended(false);
-                    router.push('/community/create');
+                    requireName(() => {
+                      setShowAllRecommended(false);
+                      router.push('/community/create');
+                    });
                   }}
                   activeOpacity={0.85}
                 >
@@ -828,6 +839,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
     backgroundColor: '#ffffff',
+    maxWidth: 960,
+    width: '100%',
+    alignSelf: 'center',
   },
   headerTitle: { fontSize: 28, fontWeight: '900', color: '#000000', letterSpacing: -0.6 },
   headerSub: { fontSize: 13, color: '#94a3b8', fontWeight: '500', marginTop: 2 },

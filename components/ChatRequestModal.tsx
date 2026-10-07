@@ -24,7 +24,7 @@ export default function ChatRequestModal({
   targetNickname,
   postId,
 }: Props) {
-  const { anonymousId, nickname } = useAuth();
+  const { anonymousId, nickname, requireName } = useAuth();
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -43,21 +43,22 @@ export default function ChatRequestModal({
 
   const handleSend = async () => {
     if (!message.trim() || sending) return;
-    setSending(true);
-    setError('');
-    try {
-      const res = await api.sendChatRequest({
-        fromAnonymousId: anonymousId!,
-        fromNickname: nickname!,
-        toAnonymousId: targetAnonId,
-        toNickname: targetNick,
-        postId: targetPostId,
-        firstMessage: message.trim(),
-      });
+    requireName(async () => {
+      setSending(true);
+      setError('');
+      try {
+        const res = await api.sendChatRequest({
+          fromAnonymousId: anonymousId!,
+          fromNickname: nickname!,
+          toAnonymousId: targetAnonId,
+          toNickname: targetNick,
+          postId: targetPostId,
+          firstMessage: message.trim(),
+        });
 
-      if (res.error) {
-        if (res.status === 'accepted') {
-          setError('You are already chatting with this person!');
+        if (res.error) {
+          if (res.status === 'accepted') {
+            setError('You are already chatting with this person!');
         } else {
           setError(res.error);
         }
@@ -69,6 +70,7 @@ export default function ChatRequestModal({
     } finally {
       setSending(false);
     }
+    });
   };
 
   return (
