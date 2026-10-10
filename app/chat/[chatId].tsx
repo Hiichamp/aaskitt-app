@@ -406,7 +406,6 @@ export default function ChatScreen() {
               value={text}
               onChangeText={setText}
               multiline
-              maxLength={1000}
               onSubmitEditing={handleSend}
             />
             <TouchableOpacity

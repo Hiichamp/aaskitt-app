@@ -114,6 +114,16 @@ export default function ProfileScreen() {
   const [addingProduct, setAddingProduct] = useState(false);
   const [activeSection, setActiveSection] = useState<'posts' | 'seller'>(cached?.isSeller ? 'seller' : 'posts');
 
+  // Edit product state
+  const [showEditProduct, setShowEditProduct] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<any | null>(null);
+  const [editProdName, setEditProdName] = useState('');
+  const [editProdDesc, setEditProdDesc] = useState('');
+  const [editProdPrice, setEditProdPrice] = useState('');
+  const [editProdCategory, setEditProdCategory] = useState('Education');
+  const [editProdImages, setEditProdImages] = useState<string[]>([]);
+  const [savingProductEdit, setSavingProductEdit] = useState(false);
+
   useEffect(() => {
     const fetchMyPosts = async () => {
       if (!anonymousId) return;
@@ -443,6 +453,117 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleOpenEditProduct = (prod: any) => {
+    setEditingProduct(prod);
+    setEditProdName(prod.name || '');
+    setEditProdDesc(prod.description || '');
+    setEditProdPrice(prod.price != null ? String(prod.price) : '');
+    setEditProdCategory(prod.category || CATEGORIES[0]);
+    setEditProdImages(Array.isArray(prod.images) ? [...prod.images] : []);
+    setShowEditProduct(true);
+  };
+
+  const pickEditImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        base64: true,
+        quality: 0.7,
+        allowsMultipleSelection: true,
+        selectionLimit: 6,
+      });
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const newImages = result.assets
+          .filter(asset => !!asset.base64)
+          .map(asset => `data:image/jpeg;base64,${asset.base64}`);
+        setEditProdImages(prev => [...prev, ...newImages].slice(0, 6));
+      }
+    } catch (err) {
+      console.error('Image picker error:', err);
+    }
+  };
+
+  const handleSaveEditProduct = async () => {
+    if (!editingProduct || !anonymousId) return;
+
+    if (!editProdName.trim()) {
+      if (Platform.OS === 'web') alert('Please enter a product name');
+      else Alert.alert('Required', 'Please enter a product name');
+      return;
+    }
+    if (!editProdPrice.trim() || isNaN(Number(editProdPrice))) {
+      if (Platform.OS === 'web') alert('Please enter a valid price');
+      else Alert.alert('Required', 'Please enter a valid price');
+      return;
+    }
+    if (!editProdImages || editProdImages.length === 0) {
+      const msg = 'Product image is required! Please keep at least 1 image.';
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Image Required', msg);
+      return;
+    }
+
+    const prodId = editingProduct._id;
+    const newName = editProdName.trim();
+    const newPrice = Number(editProdPrice);
+    const newDesc = editProdDesc.trim();
+    const newCategory = editProdCategory;
+    const newImages = editProdImages;
+
+    const liveAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    // ── 1. INSTANT OPTIMISTIC UPDATE (0ms) ──
+    setMyProducts(prev =>
+      prev.map(p =>
+        p._id === prodId
+          ? {
+              ...p,
+              name: newName,
+              price: newPrice,
+              description: newDesc,
+              category: newCategory,
+              images: newImages,
+              isLive: false,
+              liveIn: 5,
+              isEdited: true,
+              liveAt,
+            }
+          : p
+      )
+    );
+    setShowEditProduct(false);
+
+    const timerMsg = '✅ Product updated!\n\nChanges will be live in 5 minutes on the marketplace.';
+    if (Platform.OS === 'web') alert(timerMsg);
+    else Alert.alert('Product Updated! 🎉', timerMsg);
+
+    // ── 2. Persist update to backend ──
+    setSavingProductEdit(true);
+    try {
+      const res = await api.updateProduct(prodId, {
+        anonymousId,
+        name: newName,
+        price: newPrice,
+        description: newDesc,
+        category: newCategory,
+        images: newImages,
+      });
+      if (res.success && res.product) {
+        setMyProducts(prev =>
+          prev.map(p => (p._id === prodId ? { ...p, ...res.product, isEdited: true } : p))
+        );
+      } else {
+        const msg = res.error || 'Failed to update product';
+        if (Platform.OS === 'web') alert(msg);
+        else Alert.alert('Error', msg);
+      }
+    } catch (err) {
+      console.error('Update product error:', err);
+    } finally {
+      setSavingProductEdit(false);
+    }
+  };
+
   const renderItem = ({ item }: { item: any }) => (
     <PostCard
       post={item}
@@ -669,7 +790,7 @@ export default function ProfileScreen() {
                   myProducts.map(prod => (
                     <View key={prod._id} style={styles.productRowCard}>
                       {prod.images && prod.images.length > 0 ? (
-                        <Image source={{ uri: prod.images[0] }} style={styles.productRowImg} resizeMode="cover" />
+                        <Image source={{ uri: prod.images[0] }} style={styles.productRowImg} resizeMode="contain" />
                       ) : (
                         <View style={styles.productRowPlaceholder}>
                           <Package size={22} color="#94a3b8" />
@@ -687,10 +808,15 @@ export default function ProfileScreen() {
                           <View style={styles.productRowCategoryChip}>
                             <Text style={styles.productRowCategoryText}>{prod.category}</Text>
                           </View>
-                          {prod.isLive === false ? (
+                          {prod.isLive === false || (prod.liveAt && new Date(prod.liveAt) > new Date()) ? (
                             <View style={{ backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 }}>
                               <Text style={{ fontSize: 10, fontWeight: '700', color: '#b45309' }}>
-                                🕐 Live in {prod.liveIn || '~10'} min
+                                🕐 {prod.isEdited ? 'Changes live in' : 'Live in'}{' '}
+                                {prod.liveIn != null && prod.liveIn > 0
+                                  ? `${prod.liveIn} min`
+                                  : prod.liveAt
+                                  ? `${Math.max(1, Math.ceil((new Date(prod.liveAt).getTime() - Date.now()) / 60000))} min`
+                                  : '5 min'}
                               </Text>
                             </View>
                           ) : (
@@ -701,13 +827,26 @@ export default function ProfileScreen() {
                         </View>
                       </View>
 
-                      <TouchableOpacity
-                        style={styles.deleteRowBtn}
-                        onPress={() => handleDeleteProduct(prod._id)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      >
-                        <Trash2 size={18} color="#ef4444" />
-                      </TouchableOpacity>
+                      {/* Row Action Buttons: Edit & Delete */}
+                      <View style={styles.productRowActions}>
+                        <TouchableOpacity
+                          style={styles.editRowBtn}
+                          onPress={() => handleOpenEditProduct(prod)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          activeOpacity={0.8}
+                        >
+                          <Edit3 size={16} color="#2563eb" />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.deleteRowBtn}
+                          onPress={() => handleDeleteProduct(prod._id)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          activeOpacity={0.8}
+                        >
+                          <Trash2 size={16} color="#ef4444" />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))
                 )}
@@ -934,9 +1073,120 @@ export default function ProfileScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
+      {/* Edit Product Modal */}
+      <Modal visible={showEditProduct} animationType="fade" transparent onRequestClose={() => setShowEditProduct(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard}>
+            <ScrollView
+              style={{ width: '100%' }}
+              contentContainerStyle={{ paddingBottom: 10 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.modalHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Edit3 size={20} color="#4f46e5" />
+                  <Text style={styles.modalTitle}>Edit Product</Text>
+                </View>
+                <TouchableOpacity onPress={() => setShowEditProduct(false)} style={styles.modalCloseBtn}>
+                  <X size={20} color="#64748b" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Category Chips Selector */}
+              <Text style={styles.inputLabel}>Select Category *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryChipsRow}>
+                {CATEGORIES.map(cat => {
+                  const isSelected = editProdCategory === cat;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.catChip, isSelected && styles.catChipActive]}
+                      onPress={() => setEditProdCategory(cat)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.catChipText, isSelected && styles.catChipTextActive]}>{cat}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.inputLabel}>Product Title *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Men's Cotton Casual Shirt"
+                placeholderTextColor="#94a3b8"
+                value={editProdName}
+                onChangeText={setEditProdName}
+              />
+
+              <Text style={styles.inputLabel}>Price in INR (₹) *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. 699"
+                placeholderTextColor="#94a3b8"
+                value={editProdPrice}
+                onChangeText={setEditProdPrice}
+                keyboardType="numeric"
+              />
+
+              <Text style={styles.inputLabel}>Description (Optional)</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Describe fabric, size, highlights, condition..."
+                placeholderTextColor="#94a3b8"
+                value={editProdDesc}
+                onChangeText={setEditProdDesc}
+                multiline
+                numberOfLines={3}
+              />
+
+              {/* Photos Row */}
+              <Text style={styles.inputLabel}>Product Photos (Up to 6) *</Text>
+              <View style={styles.photoPickerRow}>
+                {editProdImages.map((img, i) => (
+                  <View key={i} style={styles.imgThumbContainer}>
+                    <Image source={{ uri: img }} style={styles.imgThumb} resizeMode="contain" />
+                    <TouchableOpacity
+                      style={styles.imgRemoveCircle}
+                      onPress={() => setEditProdImages(prev => prev.filter((_, idx) => idx !== i))}
+                    >
+                      <X size={12} color="#ffffff" strokeWidth={3} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+
+                {editProdImages.length < 6 && (
+                  <TouchableOpacity style={styles.addPhotoBox} onPress={pickEditImage} activeOpacity={0.8}>
+                    <Plus size={24} color="#64748b" />
+                    <Text style={styles.addPhotoText}>Add Photos</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={styles.modalPrimaryBtn}
+                onPress={handleSaveEditProduct}
+                disabled={savingProductEdit}
+                activeOpacity={0.88}
+              >
+                {savingProductEdit ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.modalPrimaryBtnText}>Save Changes Instantly</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
       <BottomNavBar
         activeTab="profile"
-        onHomePress={() => router.push('/home')}
+        onHomePress={() => router.push('/shop')}
         onCommunityPress={() => router.push('/community')}
         onChatsPress={() => router.push('/chats')}
         onProfilePress={() => {}}
@@ -1409,8 +1659,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#64748b',
   },
+  productRowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  editRowBtn: {
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+  },
   deleteRowBtn: {
     padding: 8,
+    borderRadius: 8,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fee2e2',
   },
 
   emptyText: {

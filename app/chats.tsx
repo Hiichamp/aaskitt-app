@@ -247,7 +247,7 @@ export default function ChatsScreen() {
 
       <BottomNavBar
         activeTab="chats"
-        onHomePress={() => router.push('/home')}
+        onHomePress={() => router.push('/shop')}
         onCommunityPress={() => router.push('/community')}
         onChatsPress={() => {}}
         onProfilePress={() => router.push('/profile')}

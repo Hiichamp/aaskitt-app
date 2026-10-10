@@ -293,7 +293,7 @@ export default function NotificationsScreen() {
 
       <BottomNavBar
         activeTab="none"
-        onHomePress={() => router.push('/home')}
+        onHomePress={() => router.push('/shop')}
         onCommunityPress={() => router.push('/community')}
         onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')}

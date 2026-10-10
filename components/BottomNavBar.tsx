@@ -1,13 +1,13 @@
 import React from 'react';
 import { View, TouchableOpacity, StyleSheet, Text, Keyboard, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Home, MessageSquare, User, Users } from 'lucide-react-native';
+import { ShoppingBag, MessageSquare, User, Users } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 
 type BottomNavBarProps = {
-  activeTab?: 'home' | 'community' | 'chats' | 'profile' | 'none';
+  activeTab?: 'home' | 'shop' | 'community' | 'chats' | 'profile' | 'none';
   onHomePress?: () => void;
   onComposePress?: () => void;
   onProfilePress?: () => void;
@@ -83,7 +83,7 @@ export default function BottomNavBar({
     if (onHomePress) {
       onHomePress();
     } else {
-      router.push('/home');
+      router.push('/shop');
     }
   };
 
@@ -117,17 +117,7 @@ export default function BottomNavBar({
   return (
     <View style={[styles.container, { bottom: bottomSpacing + 8 }]}>
       <View style={styles.navBar}>
-        {/* Home */}
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={handleHomePress}
-          activeOpacity={0.7}
-        >
-          <Home size={22} color={activeTab === 'home' ? '#0f172a' : '#94a3b8'} strokeWidth={activeTab === 'home' ? 2.4 : 2} />
-          <Text style={[styles.navText, activeTab === 'home' && styles.navTextActive]}>Home</Text>
-        </TouchableOpacity>
-
-        {/* Community */}
+        {/* 1. Community (First) */}
         <TouchableOpacity
           style={styles.navItem}
           onPress={handleCommunityPress}
@@ -144,7 +134,17 @@ export default function BottomNavBar({
           <Text style={[styles.navText, activeTab === 'community' && styles.navTextActive]}>Community</Text>
         </TouchableOpacity>
 
-        {/* Messages */}
+        {/* 2. Shop (Second) */}
+        <TouchableOpacity
+          style={styles.navItem}
+          onPress={handleHomePress}
+          activeOpacity={0.7}
+        >
+          <ShoppingBag size={22} color={(activeTab === 'home' || activeTab === 'shop') ? '#0f172a' : '#94a3b8'} strokeWidth={(activeTab === 'home' || activeTab === 'shop') ? 2.4 : 2} />
+          <Text style={[styles.navText, (activeTab === 'home' || activeTab === 'shop') && styles.navTextActive]}>Shop</Text>
+        </TouchableOpacity>
+
+        {/* 3. Messages */}
         <TouchableOpacity
           style={styles.navItem}
           onPress={handleChatsPress}
@@ -161,7 +161,7 @@ export default function BottomNavBar({
           <Text style={[styles.navText, activeTab === 'chats' && styles.navTextActive]}>Messages</Text>
         </TouchableOpacity>
 
-        {/* Profile */}
+        {/* 4. Profile */}
         <TouchableOpacity
           style={styles.navItem}
           onPress={handleProfilePress}

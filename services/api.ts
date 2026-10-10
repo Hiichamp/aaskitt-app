@@ -1,6 +1,6 @@
 import { API_URL } from '../constants/config';
 
-const fetchWithTimeout = async (url: string, options: RequestInit = {}, timeoutMs = 6000) => {
+const fetchWithTimeout = async (url: string, options: RequestInit = {}, timeoutMs = 15000) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -311,6 +311,19 @@ export const api = {
       });
     }
     return data;
+  },
+
+  updateProduct: async (productId: string, data: { anonymousId: string; name?: string; description?: string; price?: number; category?: string; images?: string[] }) => {
+    const res = await fetch(`${API_URL}/products/${productId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const result = await res.json();
+    if (result && result.product && result.product._id) {
+      productMemoryCache.set(result.product._id, result.product);
+    }
+    return result;
   },
 
   deleteProduct: async (productId: string, anonymousId: string) => {

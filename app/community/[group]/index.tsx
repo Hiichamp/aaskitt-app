@@ -9,12 +9,13 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban, MoreHorizontal, MessageSquare, Eye, Users, Sparkles, MapPin, RotateCw } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useAuth } from '../../contexts/AuthContext';
-import { API_URL } from '../../constants/config';
-import { timeAgo } from '../../utils/time';
-import { getNumericDistanceKm } from '../../utils/distance';
-import ChatRequestModal from '../../components/ChatRequestModal';
-import { UpvoteIcon, DownvoteIcon } from '../../components/VoteIcons';
+import { useAuth } from '../../../contexts/AuthContext';
+import { API_URL } from '../../../constants/config';
+import { timeAgo } from '../../../utils/time';
+import { getNumericDistanceKm } from '../../../utils/distance';
+import ChatRequestModal from '../../../components/ChatRequestModal';
+import { UpvoteIcon, DownvoteIcon } from '../../../components/VoteIcons';
+import SEOHead from '../../../components/SEOHead';
 
 // ─── Safe Avatar ─────────────────────────────────────────────────────────────
 const SafeAvatar = ({ name, size = 42 }: { name: string; size?: number }) => {
@@ -624,8 +625,9 @@ export default function GroupChatScreen() {
 
   const handleShare = async () => {
     if (!groupInfo) return;
-    const inviteLink = `https://play.google.com/store/apps/details?id=com.aaskitt.original`;
-    const message = `Join my group "${groupInfo.name}" on Aaskitt!\n\nInvite Code: ${groupInfo.inviteCode}\n\nDownload the app: ${inviteLink}`;
+    const gSlug = groupInfo.slug || groupInfo._id;
+    const webUrl = `https://aaskitt.com/community/${gSlug}`;
+    const message = `Join "${groupInfo.name}" community on Aaskitt!\n\nRead discussions & connect: ${webUrl}\n\nInvite Code: ${groupInfo.inviteCode}`;
     try {
       await Share.share({ message, title: `Join ${groupInfo.name} on Aaskitt` });
     } catch { /* ignore */ }
@@ -1218,8 +1220,30 @@ export default function GroupChatScreen() {
     return cleanMTag === cleanFTag;
   });
 
+  const groupSlug = groupInfo?.slug || (typeof groupId === 'string' ? groupId : '');
+  const pageTitle = groupInfo?.name ? `${groupInfo.name} Community Discussions` : 'Community Discussions';
+  const pageDescription = groupInfo?.rules || `Join the ${groupInfo?.name || 'Community'} group on Aaskitt. Discuss, share knowledge, and connect with people nearby.`;
+  const canonicalPath = `/community/${groupSlug}`;
+  const replaceUrl = groupInfo?.slug ? `/community/${groupInfo.slug}` : undefined;
+
   return (
     <SafeAreaView style={styles.container}>
+      <SEOHead
+        title={pageTitle}
+        description={pageDescription}
+        canonicalPath={canonicalPath}
+        image={groupInfo?.dp || undefined}
+        replaceBrowserUrl={replaceUrl}
+        h1={groupInfo?.name ? `${groupInfo.name} Community` : 'Community'}
+        h2="Discussions & Messages"
+        jsonLd={groupInfo ? {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: groupInfo.name,
+          description: pageDescription,
+          url: `https://aaskitt.com${canonicalPath}`,
+        } : undefined}
+      />
       <View style={styles.webWrapper}>
         {/* Header */}
       <View style={styles.header}>
@@ -1423,7 +1447,6 @@ export default function GroupChatScreen() {
                       requireNickname(() => {});
                     }}
                     multiline
-                    maxLength={500}
                   />
                   
                   {/* Photo & Clear Action Buttons in Top Right */}

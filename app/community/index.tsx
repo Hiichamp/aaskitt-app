@@ -18,6 +18,7 @@ import { timeAgo } from '../../utils/time';
 import { prioritizeGroupsByInterests } from '../../utils/interestFilter';
 import { getNumericDistanceKm, calculateDistance } from '../../utils/distance';
 import BottomNavBar from '../../components/BottomNavBar';
+import SEOHead from '../../components/SEOHead';
 
 const ALL_VIEW_ALL_COMMUNITIES = [
   { id: 'rec1', name: 'AP/TG UPSC Aspirants', time: '2h ago', post: 'Polity revision notes - Part 2. Check it out!', comments: 8, views: 124, tags: ['UPSC', 'Exam', 'Study'] },
@@ -240,7 +241,7 @@ export default function CommunityIndexScreen() {
 
   const handleGroupPress = (item: any) => {
     // Go straight into group screen so non-members can view & read all messages/posts freely
-    router.push(`/community/${item._id}`);
+    router.push(`/community/${item.slug || item._id}` as any);
   };
 
   const handleJoinConfirm = async () => {
@@ -258,7 +259,7 @@ export default function CommunityIndexScreen() {
           body: JSON.stringify({ anonymousId, nickname: storedName, expoPushToken: expoPushToken || undefined }),
         });
         if (res.ok) {
-          router.push(`/community/${targetGroup._id}`);
+          router.push(`/community/${targetGroup.slug || targetGroup._id}` as any);
         } else {
           const data = await res.json().catch(() => ({}));
           Alert.alert('Error', data.error || 'Could not join group.');
@@ -581,6 +582,13 @@ export default function CommunityIndexScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <SEOHead
+        title="Explore Communities & Discussion Groups"
+        description="Discover, discuss, and connect with vibrant local communities on Aaskitt. Browse groups for jobs, coding, campus life, startups, and buy/sell."
+        canonicalPath="/community"
+        h1="Aaskitt Communities"
+        h2="Discover, Discuss and Connect"
+      />
       {/* ─── Top Header (Screenshot Match) ─── */}
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
@@ -817,7 +825,7 @@ export default function CommunityIndexScreen() {
 
       <BottomNavBar
         activeTab="community"
-        onHomePress={() => router.push('/home')}
+        onHomePress={() => router.push('/shop')}
         onCommunityPress={() => {}}
         onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')}

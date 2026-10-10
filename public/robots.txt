@@ -1,0 +1,13 @@
+# robots.txt for Aaskitt Platform
+User-agent: *
+Allow: /
+Allow: /community/
+Allow: /feed
+Allow: /products
+Allow: /sitemap.xml
+Disallow: /api/
+Disallow: /admin
+Disallow: /chat
+Disallow: /messages
+
+Sitemap: https://aaskitt.com/sitemap.xml

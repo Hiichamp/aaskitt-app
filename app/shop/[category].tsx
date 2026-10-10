@@ -192,7 +192,7 @@ export default function CategoryScreen() {
                   key={idx}
                   source={{ uri: img }}
                   style={[styles.productImage, { width: cardWidth }]}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
               ))}
             </ScrollView>
@@ -200,7 +200,7 @@ export default function CategoryScreen() {
             <Image
               source={{ uri: images[0] }}
               style={styles.productImage}
-              resizeMode="cover"
+              resizeMode="contain"
             />
           )}
 
@@ -325,7 +325,7 @@ export default function CategoryScreen() {
             </Text>
             <TouchableOpacity
               style={styles.backHomeBtn}
-              onPress={() => router.replace('/home')}
+              onPress={() => router.replace('/shop')}
               activeOpacity={0.85}
             >
               <Text style={styles.backHomeBtnText}>Back to Marketplace</Text>
@@ -337,7 +337,7 @@ export default function CategoryScreen() {
 
       <BottomNavBar
         activeTab="home"
-        onHomePress={() => router.push('/home')}
+        onHomePress={() => router.push('/shop')}
         onCommunityPress={() => router.push('/community')}
         onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')}
@@ -456,9 +456,12 @@ const styles = StyleSheet.create({
   productImageWrap: {
     width: '100%',
     height: 155,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     position: 'relative',
     overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 6,
   },
   productImage: {
     width: '100%',

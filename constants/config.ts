@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 // Set your live hosted production backend domain here (e.g. 'aaskitt-backend.onrender.com' or 'api.aaskitt.com')
 const PRODUCTION_HOST = 'backend.aaskitt.com'; 
 
-export const APP_VERSION = '1.1.22';
+export const APP_VERSION = '1.1.23';
 
 const getHostAddress = () => {
   // If compiled in production mode (standalone APK), use the live hosted production domain!

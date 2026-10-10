@@ -1,6 +1,6 @@
 import React, { useState, memo } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, Platform, UIManager, Modal, Image } from 'react-native';
-import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X, Users, ArrowUpRight } from 'lucide-react-native';
+import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X, Users, ArrowUpRight, Share2 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
 // Safe avatar component that won't crash if SVG fails to load
@@ -197,7 +197,7 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
           <TouchableOpacity
             style={styles.communityPill}
             activeOpacity={0.8}
-            onPress={() => router.push(`/community/${post.groupId}` as any)}
+            onPress={() => router.push(`/community/${post.groupSlug || post.groupId}` as any)}
           >
             <Users size={12} color="#2563eb" />
             <Text style={styles.communityPillText} numberOfLines={1}>{post.groupName}</Text>
@@ -269,7 +269,6 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
             onChangeText={setEditText}
             multiline
             autoFocus
-            maxLength={1000}
             textAlignVertical="top"
           />
           <View style={styles.editActions}>
@@ -312,6 +311,37 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
             <Eye size={14} color="#64748b" />
             <Text style={styles.statText}>{post.views || 0}</Text>
           </View>
+          <TouchableOpacity
+            style={styles.stat}
+            onPress={async () => {
+              const gSlug = post.groupSlug || post.groupId || 'community';
+              const pSlug = post.slug || post._id;
+              const postUrl = `https://aaskitt.com/community/${gSlug}/${pSlug}`;
+              if (Platform.OS === 'web') {
+                if (typeof navigator !== 'undefined' && navigator.share) {
+                  try {
+                    await navigator.share({ title: post.text || post.content || 'Discussion on Aaskitt', url: postUrl });
+                    return;
+                  } catch {}
+                }
+                if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                  await navigator.clipboard.writeText(postUrl);
+                  Alert.alert('Link Copied', 'Post URL copied to clipboard!');
+                  return;
+                }
+              }
+              try {
+                const { Share: NativeShare } = require('react-native');
+                await NativeShare.share({
+                  title: `${post.nickname || 'Community'} Post on Aaskitt`,
+                  message: `${post.text || post.content || 'Check out this post on Aaskitt'}\n\n${postUrl}`,
+                });
+              } catch {}
+            }}
+            activeOpacity={0.7}
+          >
+            <Share2 size={13} color="#64748b" />
+          </TouchableOpacity>
         </View>
 
         {/* Message button — on all posts from other users */}

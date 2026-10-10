@@ -6,6 +6,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { api } from '../../services/api';
 import PostCard from '../../components/PostCard';
 import BottomNavBar from '../../components/BottomNavBar';
+import SEOHead from '../../components/SEOHead';
 
 export default function PostScreen() {
   const router = useRouter();
@@ -45,8 +46,28 @@ export default function PostScreen() {
     }
   };
 
+  const rawText = (post?.text || post?.content || '').trim();
+  const postTitle = rawText ? (rawText.length > 70 ? rawText.substring(0, 67) + '...' : rawText) : 'Discussion Post';
+  const groupName = post?.groupName || 'Community';
+  const gSlug = post?.groupSlug || post?.groupId || 'community';
+  const pSlug = post?.slug || (typeof id === 'string' ? id : '');
+  const canonicalPath = `/community/${gSlug}/${pSlug}`;
+  const replaceBrowserUrl = (post?.slug && post?.groupSlug) ? `/community/${post.groupSlug}/${post.slug}` : undefined;
+
   return (
     <SafeAreaView style={styles.container}>
+      {post ? (
+        <SEOHead
+          title={`${postTitle} | ${groupName}`}
+          description={rawText || `Join the discussion on Aaskitt`}
+          canonicalPath={canonicalPath}
+          image={post.image || undefined}
+          type="article"
+          replaceBrowserUrl={replaceBrowserUrl}
+          h1={postTitle}
+          h2={`in ${groupName} Community`}
+        />
+      ) : null}
       <View style={styles.header}>
         <TouchableOpacity onPress={handleBack} style={styles.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <ChevronLeft size={24} color="#0f172a" />
@@ -76,7 +97,7 @@ export default function PostScreen() {
 
       <BottomNavBar 
         activeTab="none"
-        onHomePress={() => router.push('/home')}
+        onHomePress={() => router.push('/shop')}
         onCommunityPress={() => router.push('/community')}
         onChatsPress={() => router.push('/chats')}
         onProfilePress={() => router.push('/profile')} 

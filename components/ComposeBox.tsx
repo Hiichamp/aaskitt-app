@@ -109,11 +109,7 @@ const ComposeBox = forwardRef(({ onPostCreated }: { onPostCreated: (post: any) =
         style={[styles.input, { outlineStyle: 'none' }]}
         value={content}
         onChangeText={setContent}
-        maxLength={1000}
       />
-
-      {/* Character count */}
-      <Text style={styles.charCount}>{content.length}/1000</Text>
 
 
       {/* Footer */}

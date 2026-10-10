@@ -11,6 +11,10 @@ import {
   Share,
   Platform,
   ActivityIndicator,
+  Modal,
+  TextInput,
+  Alert,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -25,13 +29,22 @@ import {
   MapPin,
   Banknote,
   Phone,
+  Edit3,
+  Plus,
+  X,
 } from 'lucide-react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
 import { api, productMemoryCache } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import ImageViewer from '../../components/ImageViewer';
+
+const CATEGORIES = ['Education', 'Business', 'Fashion', 'Personal Care', 'Electronics', 'Grocery', 'Home', 'Beauty'];
 
 type Product = {
   _id: string;
+  sellerId?: string;
   name: string;
   description: string;
   price: number;
@@ -42,6 +55,7 @@ type Product = {
   sellerLocation?: string;
   sellerImage?: string;
   createdAt?: string;
+  liveAt?: string;
 };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -57,11 +71,131 @@ export default function ProductDetailScreen() {
   const [product, setProduct] = useState<Product | null>(cachedProduct || null);
   const [loading, setLoading] = useState(!cachedProduct);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [isImageViewerVisible, setIsImageViewerVisible] = useState(false);
+  const [selectedImageViewerIndex, setSelectedImageViewerIndex] = useState(0);
   const [containerWidth, setContainerWidth] = useState(
     isWeb ? Math.min(SCREEN_WIDTH, PRODUCT_MAX_WIDTH) : SCREEN_WIDTH
   );
-  const carouselHeight = isWeb ? 420 : Math.min(containerWidth, 380);
+  const carouselHeight = isWeb ? 460 : Math.min(containerWidth, 400);
   const carouselRef = React.useRef<ScrollView>(null);
+  const [anonymousId, setAnonymousId] = useState<string | null>(null);
+
+  // Edit product state
+  const [showEditProduct, setShowEditProduct] = useState(false);
+  const [editProdName, setEditProdName] = useState('');
+  const [editProdDesc, setEditProdDesc] = useState('');
+  const [editProdPrice, setEditProdPrice] = useState('');
+  const [editProdCategory, setEditProdCategory] = useState('Education');
+  const [editProdImages, setEditProdImages] = useState<string[]>([]);
+  const [savingProductEdit, setSavingProductEdit] = useState(false);
+
+  useEffect(() => {
+    AsyncStorage.getItem('anonymousId').then(id => {
+      if (id) setAnonymousId(id);
+    });
+  }, []);
+
+  const handleOpenEdit = () => {
+    if (!product) return;
+    setEditProdName(product.name || '');
+    setEditProdDesc(product.description || '');
+    setEditProdPrice(product.price != null ? String(product.price) : '');
+    setEditProdCategory(product.category || CATEGORIES[0]);
+    setEditProdImages(Array.isArray(product.images) ? [...product.images] : []);
+    setShowEditProduct(true);
+  };
+
+  const pickEditImage = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        base64: true,
+        quality: 0.7,
+        allowsMultipleSelection: true,
+        selectionLimit: 6,
+      });
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const newImages = result.assets
+          .filter(asset => !!asset.base64)
+          .map(asset => `data:image/jpeg;base64,${asset.base64}`);
+        setEditProdImages(prev => [...prev, ...newImages].slice(0, 6));
+      }
+    } catch (err) {
+      console.error('Image picker error:', err);
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!product || !anonymousId) return;
+
+    if (!editProdName.trim()) {
+      if (Platform.OS === 'web') alert('Please enter a product name');
+      else Alert.alert('Required', 'Please enter a product name');
+      return;
+    }
+    if (!editProdPrice.trim() || isNaN(Number(editProdPrice))) {
+      if (Platform.OS === 'web') alert('Please enter a valid price');
+      else Alert.alert('Required', 'Please enter a valid price');
+      return;
+    }
+    if (!editProdImages || editProdImages.length === 0) {
+      const msg = 'Product image is required! Please keep at least 1 image.';
+      if (Platform.OS === 'web') alert(msg);
+      else Alert.alert('Image Required', msg);
+      return;
+    }
+
+    const prodId = product._id;
+    const newName = editProdName.trim();
+    const newPrice = Number(editProdPrice);
+    const newDesc = editProdDesc.trim();
+    const newCategory = editProdCategory;
+    const newImages = editProdImages;
+
+    const liveAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    // ── 1. INSTANT OPTIMISTIC UI UPDATE (0ms) ──
+    const updatedProd: Product = {
+      ...product,
+      name: newName,
+      price: newPrice,
+      description: newDesc,
+      category: newCategory,
+      images: newImages,
+      liveAt: liveAt.toISOString(),
+    };
+    setProduct(updatedProd);
+    productMemoryCache.set(prodId, updatedProd);
+    setShowEditProduct(false);
+
+    const timerMsg = '✅ Product updated!\n\nChanges will be live in 5 minutes on the marketplace.';
+    if (Platform.OS === 'web') alert(timerMsg);
+    else Alert.alert('Product Updated! 🎉', timerMsg);
+
+    // ── 2. Persist to backend ──
+    setSavingProductEdit(true);
+    try {
+      const res = await api.updateProduct(prodId, {
+        anonymousId,
+        name: newName,
+        price: newPrice,
+        description: newDesc,
+        category: newCategory,
+        images: newImages,
+      });
+      if (res.success && res.product) {
+        setProduct(prev => prev ? { ...prev, ...res.product } : res.product);
+      } else {
+        const msg = res.error || 'Failed to update product';
+        if (Platform.OS === 'web') alert(msg);
+        else Alert.alert('Error', msg);
+      }
+    } catch (err) {
+      console.error('Update product error:', err);
+    } finally {
+      setSavingProductEdit(false);
+    }
+  };
 
   const handleSelectImage = (index: number) => {
     setActiveImageIndex(index);
@@ -181,6 +315,16 @@ export default function ProductDetailScreen() {
           </TouchableOpacity>
 
           <View style={styles.headerActions}>
+            {product && product.sellerId === anonymousId && (
+              <TouchableOpacity
+                style={[styles.circleBtn, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}
+                onPress={handleOpenEdit}
+                activeOpacity={0.8}
+              >
+                <Edit3 size={18} color="#2563eb" />
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity
               style={styles.circleBtn}
               onPress={handleShare}
@@ -190,6 +334,15 @@ export default function ProductDetailScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* 5-Min Changes Live Timer Banner for seller */}
+        {product && product.sellerId === anonymousId && product.liveAt && new Date(product.liveAt) > new Date() && (
+          <View style={styles.pendingLiveBanner}>
+            <Text style={styles.pendingLiveBannerText}>
+              🕐 Changes live in {Math.max(1, Math.ceil((new Date(product.liveAt).getTime() - Date.now()) / 60000))} min across marketplace
+            </Text>
+          </View>
+        )}
 
         <ScrollView
           style={styles.body}
@@ -209,12 +362,21 @@ export default function ProductDetailScreen() {
               }}
             >
               {images.map((img, i) => (
-                <Image
+                <TouchableOpacity
                   key={i}
-                  source={{ uri: img }}
-                  style={[styles.galleryImage, { width: containerWidth, height: carouselHeight }]}
-                  resizeMode={isWeb ? "contain" : "cover"}
-                />
+                  activeOpacity={0.95}
+                  onPress={() => {
+                    setSelectedImageViewerIndex(i);
+                    setIsImageViewerVisible(true);
+                  }}
+                  style={[styles.gallerySlide, { width: containerWidth, height: carouselHeight }]}
+                >
+                  <Image
+                    source={{ uri: img }}
+                    style={styles.galleryImage}
+                    resizeMode="contain"
+                  />
+                </TouchableOpacity>
               ))}
             </ScrollView>
 
@@ -256,7 +418,7 @@ export default function ProductDetailScreen() {
                     activeOpacity={0.8}
                     style={[styles.thumbBox, isSelected && styles.thumbBoxSelected]}
                   >
-                    <Image source={{ uri: img }} style={styles.thumbImage} resizeMode="cover" />
+                    <Image source={{ uri: img }} style={styles.thumbImage} resizeMode="contain" />
                   </TouchableOpacity>
                 );
               })}
@@ -401,6 +563,126 @@ export default function ProductDetailScreen() {
         </TouchableOpacity>
       </View>
       </View>
+
+      <ImageViewer
+        images={images.map((uri) => ({ uri }))}
+        imageIndex={selectedImageViewerIndex}
+        visible={isImageViewerVisible}
+        onRequestClose={() => setIsImageViewerVisible(false)}
+        swipeToCloseEnabled={true}
+        doubleTapToZoomEnabled={true}
+      />
+
+      {/* Edit Product Modal */}
+      <Modal visible={showEditProduct} animationType="fade" transparent onRequestClose={() => setShowEditProduct(false)}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard}>
+            <ScrollView
+              style={{ width: '100%' }}
+              contentContainerStyle={{ paddingBottom: 10 }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.modalHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Edit3 size={20} color="#4f46e5" />
+                  <Text style={styles.modalTitle}>Edit Product</Text>
+                </View>
+                <TouchableOpacity onPress={() => setShowEditProduct(false)} style={styles.modalCloseBtn}>
+                  <X size={20} color="#64748b" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Category Chips Selector */}
+              <Text style={styles.inputLabel}>Select Category *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryChipsRow}>
+                {CATEGORIES.map(cat => {
+                  const isSelected = editProdCategory === cat;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.catChip, isSelected && styles.catChipActive]}
+                      onPress={() => setEditProdCategory(cat)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.catChipText, isSelected && styles.catChipTextActive]}>{cat}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.inputLabel}>Product Title *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Men's Cotton Casual Shirt"
+                placeholderTextColor="#94a3b8"
+                value={editProdName}
+                onChangeText={setEditProdName}
+              />
+
+              <Text style={styles.inputLabel}>Price in INR (₹) *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. 699"
+                placeholderTextColor="#94a3b8"
+                value={editProdPrice}
+                onChangeText={setEditProdPrice}
+                keyboardType="numeric"
+              />
+
+              <Text style={styles.inputLabel}>Description (Optional)</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Describe fabric, size, highlights, condition..."
+                placeholderTextColor="#94a3b8"
+                value={editProdDesc}
+                onChangeText={setEditProdDesc}
+                multiline
+                numberOfLines={3}
+              />
+
+              {/* Photos Row */}
+              <Text style={styles.inputLabel}>Product Photos (Up to 6) *</Text>
+              <View style={styles.photoPickerRow}>
+                {editProdImages.map((img, i) => (
+                  <View key={i} style={styles.imgThumbContainer}>
+                    <Image source={{ uri: img }} style={styles.imgThumb} resizeMode="contain" />
+                    <TouchableOpacity
+                      style={styles.imgRemoveCircle}
+                      onPress={() => setEditProdImages(prev => prev.filter((_, idx) => idx !== i))}
+                    >
+                      <X size={12} color="#ffffff" strokeWidth={3} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+
+                {editProdImages.length < 6 && (
+                  <TouchableOpacity style={styles.addPhotoBox} onPress={pickEditImage} activeOpacity={0.8}>
+                    <Plus size={24} color="#64748b" />
+                    <Text style={styles.addPhotoText}>Add Photos</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={styles.modalPrimaryBtn}
+                onPress={handleSaveEdit}
+                disabled={savingProductEdit}
+                activeOpacity={0.88}
+              >
+                {savingProductEdit ? (
+                  <ActivityIndicator color="#ffffff" />
+                ) : (
+                  <Text style={styles.modalPrimaryBtnText}>Save Changes Instantly</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -469,12 +751,21 @@ const styles = StyleSheet.create({
 
   // Carousel
   carouselContainer: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     position: 'relative',
     overflow: 'hidden',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  gallerySlide: {
+    backgroundColor: '#ffffff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 6,
   },
   galleryImage: {
-    backgroundColor: '#f8fafc',
+    width: '100%',
+    height: '100%',
   },
   counterBadge: {
     position: 'absolute',
@@ -524,12 +815,16 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   thumbBox: {
-    width: 58,
-    height: 58,
+    width: 60,
+    height: 60,
     borderRadius: 12,
     overflow: 'hidden',
     borderWidth: 2,
     borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 3,
     opacity: 0.55,
   },
   thumbBoxSelected: {
@@ -890,5 +1185,172 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
+  },
+
+  // Edit Modal Styles
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  modalCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 24,
+    padding: 22,
+    width: '100%',
+    maxWidth: 480,
+    maxHeight: '90%',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: '#0f172a',
+  },
+  modalCloseBtn: {
+    padding: 6,
+    borderRadius: 20,
+    backgroundColor: '#f1f5f9',
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#475569',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 6,
+    marginTop: 14,
+  },
+  categoryChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  catChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  catChipActive: {
+    backgroundColor: '#4f46e5',
+    borderColor: '#4f46e5',
+  },
+  catChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  catChipTextActive: {
+    color: '#ffffff',
+  },
+  input: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: '#0f172a',
+    fontWeight: '600',
+  },
+  textArea: {
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  photoPickerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 6,
+  },
+  imgThumbContainer: {
+    position: 'relative',
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#ffffff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 2,
+  },
+  imgThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  imgRemoveCircle: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    backgroundColor: 'rgba(239, 68, 68, 0.9)',
+    borderRadius: 10,
+    width: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addPhotoBox: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    borderStyle: 'dashed',
+    backgroundColor: '#f8fafc',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 2,
+  },
+  addPhotoText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#64748b',
+  },
+  modalPrimaryBtn: {
+    backgroundColor: '#4f46e5',
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 22,
+    marginBottom: 8,
+  },
+  modalPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  pendingLiveBanner: {
+    backgroundColor: '#fef3c7',
+    borderBottomWidth: 1,
+    borderBottomColor: '#fde68a',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingLiveBannerText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#92400e',
   },
 });
