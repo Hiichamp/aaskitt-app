@@ -2,14 +2,14 @@ import React, { useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, TextInput, TouchableOpacity,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
-  Alert, Animated, Image,
+  Alert, Animated, Image, Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import {
   ChevronLeft, Users, FileText, CheckCircle, Tag, X, Plus,
-  Camera, TrendingUp, BadgeDollarSign, Star, Zap,
+  Camera, TrendingUp, BadgeDollarSign, Star, Zap, Share2,
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
@@ -137,15 +137,45 @@ export default function CreateGroupScreen() {
           <Text style={styles.successGroupName}>{createdGroup.name}</Text>
           <Text style={styles.successSub}>You are the Admin of this group.</Text>
 
-          <View style={styles.inviteBox}>
-            <Text style={styles.inviteLabel}>INVITE CODE</Text>
-            <Text style={styles.inviteCode}>{createdGroup.inviteCode}</Text>
-            <Text style={styles.inviteHint}>Share with friends to join your group</Text>
+          {/* Share Community Link Box */}
+          <View style={styles.shareBox}>
+            <Text style={styles.shareLabel}>COMMUNITY LINK</Text>
+            <View style={styles.shareLinkRow}>
+              <Text style={styles.shareLinkText} numberOfLines={1}>
+                {`https://aaskitt.com/community/${createdGroup.slug || createdGroup._id}`}
+              </Text>
+              <TouchableOpacity
+                style={styles.shareActionBtn}
+                onPress={async () => {
+                  const url = `https://aaskitt.com/community/${createdGroup.slug || createdGroup._id}`;
+                  const msg = `Join "${createdGroup.name}" on Aaskitt!\n\n${url}`;
+                  if (Platform.OS === 'web') {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                      await navigator.clipboard.writeText(url);
+                      Alert.alert('Link Copied', 'Community link copied to clipboard!');
+                      return;
+                    }
+                  }
+                  try {
+                    await Share.share({
+                      title: `Join ${createdGroup.name} on Aaskitt`,
+                      message: msg,
+                      url,
+                    });
+                  } catch {}
+                }}
+                activeOpacity={0.8}
+              >
+                <Share2 size={14} color="#0f172a" />
+                <Text style={styles.shareActionBtnText}>Share</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.shareHint}>Anyone with this link can join directly</Text>
           </View>
 
           <TouchableOpacity
             style={styles.enterBtn}
-            onPress={() => router.replace(`/community/${createdGroup._id}`)}
+            onPress={() => router.replace(`/community/${createdGroup.slug || createdGroup._id}`)}
           >
             <Text style={styles.enterBtnText}>Enter Group →</Text>
           </TouchableOpacity>
@@ -461,13 +491,59 @@ const styles = StyleSheet.create({
   successGroupName: { fontSize: 18, fontWeight: '700', color: '#334155' },
   successSub: { fontSize: 14, color: '#64748b', textAlign: 'center' },
 
-  inviteBox: {
-    backgroundColor: '#0f172a', borderRadius: 20, padding: 20,
-    alignItems: 'center', width: '100%', marginTop: 12, gap: 6,
+  shareBox: {
+    backgroundColor: '#0f172a',
+    borderRadius: 20,
+    padding: 18,
+    width: '100%',
+    marginTop: 14,
+    gap: 8,
   },
-  inviteLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: '700', letterSpacing: 2 },
-  inviteCode: { fontSize: 28, fontWeight: '900', color: '#fff', letterSpacing: 4 },
-  inviteHint: { fontSize: 12, color: 'rgba(255,255,255,0.4)', textAlign: 'center', marginTop: 4 },
+  shareLabel: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.5)',
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    textAlign: 'center',
+  },
+  shareLinkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 6,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  shareLinkText: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  shareActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  shareActionBtnText: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  shareHint: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.5)',
+    textAlign: 'center',
+    marginTop: 2,
+  },
 
   enterBtn: {
     backgroundColor: '#0f172a', borderRadius: 20,

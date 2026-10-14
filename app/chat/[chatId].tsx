@@ -33,7 +33,25 @@ export default function ChatScreen() {
   const [imageIndex, setImageIndex] = useState(0);
 
   const flatListRef = useRef<FlatList>(null);
+  const chatInputRef = useRef<TextInput>(null);
+  const [chatInputHeight, setChatInputHeight] = useState(40);
   const insets = useSafeAreaInsets();
+
+  // WhatsApp-style auto-resize for Web textarea
+  useEffect(() => {
+    if (Platform.OS === 'web' && chatInputRef.current) {
+      try {
+        const el = (chatInputRef.current as any)?._node || (chatInputRef.current as any);
+        if (el && el.style) {
+          el.style.height = 'auto';
+          const scrollH = el.scrollHeight;
+          const clamped = Math.max(40, Math.min(120, scrollH));
+          el.style.height = `${clamped}px`;
+          setChatInputHeight(clamped);
+        }
+      } catch {}
+    }
+  }, [text]);
 
   const fetchMessages = useCallback(async () => {
     if (!chatId || !anonymousId) return;
@@ -174,6 +192,13 @@ export default function ChatScreen() {
     const msgText = text.trim();
     const imgsToSend = [...selectedImages];
     setText('');
+    setChatInputHeight(40);
+    if (Platform.OS === 'web' && chatInputRef.current) {
+      try {
+        const el = (chatInputRef.current as any)?._node || (chatInputRef.current as any);
+        if (el && el.style) el.style.height = '40px';
+      } catch {}
+    }
     setSelectedImages([]);
     setSending(true);
 
@@ -400,13 +425,50 @@ export default function ChatScreen() {
               <ImagePlus size={22} color="#64748b" />
             </TouchableOpacity>
             <TextInput
-              style={styles.input}
+              ref={chatInputRef}
+              style={[
+                styles.input,
+                Platform.OS === 'web' ? {
+                  minHeight: 40,
+                  maxHeight: 120,
+                  height: chatInputHeight,
+                  overflowY: chatInputHeight >= 120 ? 'auto' : 'hidden',
+                } : {
+                  minHeight: 40,
+                  maxHeight: 120,
+                  height: Math.max(40, Math.min(120, chatInputHeight)),
+                },
+                Platform.OS === 'web' && ({
+                  resize: 'none',
+                  fieldSizing: 'content',
+                } as any),
+              ]}
               placeholder="Type a message..."
               placeholderTextColor="#94a3b8"
               value={text}
-              onChangeText={setText}
+              onChangeText={(val) => {
+                setText(val);
+                if (!val || val.trim() === '') {
+                  setChatInputHeight(40);
+                }
+              }}
+              onContentSizeChange={(e) => {
+                const h = e.nativeEvent?.contentSize?.height;
+                if (h && typeof h === 'number' && h > 0) {
+                  setChatInputHeight(Math.max(40, Math.min(120, Math.round(h))));
+                }
+              }}
+              onKeyPress={(e: any) => {
+                if (Platform.OS === 'web' && e.nativeEvent) {
+                  if (e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) {
+                    e.preventDefault?.();
+                    handleSend();
+                  }
+                }
+              }}
               multiline
-              onSubmitEditing={handleSend}
+              scrollEnabled={true}
+              textAlignVertical={chatInputHeight > 46 ? 'top' : 'center'}
             />
             <TouchableOpacity
               style={[styles.sendBtn, (!text.trim() && selectedImages.length === 0 || sending) && styles.sendBtnDisabled]}
@@ -523,18 +585,20 @@ const styles = StyleSheet.create({
   },
   imgBtn: { padding: 8, paddingBottom: 10 },
   input: {
-    flex: 1, backgroundColor: '#f8fafc',
-    borderRadius: 22, borderWidth: 1.5, borderColor: '#e2e8f0',
+    flex: 1, backgroundColor: '#ffffff',
+    borderRadius: 24, borderWidth: 1, borderColor: '#e2e8f0',
     paddingHorizontal: 16, paddingVertical: 10,
-    fontSize: 15, color: '#0f172a', maxHeight: 110,
+    fontSize: 15.5, color: '#0f172a', fontWeight: '400',
     ...(Platform.OS === 'web' ? {
       outlineWidth: 0,
       outlineColor: 'transparent',
       outlineStyle: 'none' as any,
+      resize: 'none' as any,
     } : {}),
   },
-  sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' },
-  sendBtnDisabled: { backgroundColor: '#e2e8f0' },
+  sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center',
+    shadowColor: '#0f172a', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 3 },
+  sendBtnDisabled: { backgroundColor: '#e2e8f0', shadowOpacity: 0, elevation: 0 },
 
   emptyBox: { alignItems: 'center', paddingTop: 100 },
   emptyEmoji: { fontSize: 44, marginBottom: 12 },

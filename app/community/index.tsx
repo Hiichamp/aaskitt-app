@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
   ActivityIndicator, RefreshControl, Alert, Modal, Image,
@@ -10,7 +10,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import {
   Plus, Users, ChevronRight, ChevronDown, Search,
   MessageSquare, MessageCircle, Eye, TrendingUp, Coins, Shield,
-  GraduationCap, Briefcase, Building2, X, MoreVertical, Zap, MapPin
+  GraduationCap, Briefcase, Building2, X, MoreVertical, Zap, MapPin, Bell
 } from 'lucide-react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { API_URL } from '../../constants/config';
@@ -118,13 +118,23 @@ function JoinModal({ group, onJoin, onDismiss }: { group: any; onJoin: () => voi
 // ─── Main Community Screen ────────────────────────────────────────────────────
 export default function CommunityIndexScreen() {
   const router = useRouter();
-  const { anonymousId, nickname, requireName, requireNickname, expoPushToken, resetCommunityUnreadCount, location, locationName, refreshLocation, interests } = useAuth();
+  const { anonymousId, nickname, requireName, requireNickname, expoPushToken, resetCommunityUnreadCount, location, locationName, refreshLocation, interests, socket } = useAuth();
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingGroup, setPendingGroup] = useState<any>(null);  // group waiting for join confirm
   const [joining, setJoining] = useState(false);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+
+  const fetchUnreadNotifCount = useCallback(async () => {
+    if (!anonymousId) return;
+    try {
+      const res = await fetch(`${API_URL}/notifications/${anonymousId}/unread-count`);
+      const data = await res.json();
+      setUnreadNotifCount(data.count || 0);
+    } catch { /* ignore */ }
+  }, [anonymousId]);
 
   const fetchGroups = useCallback(async () => {
     try {
@@ -144,7 +154,42 @@ export default function CommunityIndexScreen() {
     }
   }, [location]);
 
-  useFocusEffect(useCallback(() => { resetCommunityUnreadCount(); fetchGroups(); }, [fetchGroups, resetCommunityUnreadCount]));
+  useFocusEffect(
+    useCallback(() => {
+      resetCommunityUnreadCount();
+      fetchGroups();
+      fetchUnreadNotifCount();
+    }, [fetchGroups, resetCommunityUnreadCount, fetchUnreadNotifCount])
+  );
+
+  useEffect(() => {
+    fetchUnreadNotifCount();
+  }, [fetchUnreadNotifCount]);
+
+  // Listen to socket to update notification badge in real time
+  useEffect(() => {
+    if (!socket) return;
+    const handleNewNotif = () => fetchUnreadNotifCount();
+    socket.on('newNotification', handleNewNotif);
+    socket.on('commentAdded', handleNewNotif);
+    socket.on('messageCommentAdded', handleNewNotif);
+    socket.on('new_chat_request', handleNewNotif);
+    socket.on('chat_request_accepted', handleNewNotif);
+    const handleNewPost = ({ senderNickname }: { senderNickname?: string }) => {
+      if (senderNickname !== nickname) {
+        fetchUnreadNotifCount();
+      }
+    };
+    socket.on('newPostNotification', handleNewPost);
+    return () => {
+      socket.off('newNotification', handleNewNotif);
+      socket.off('commentAdded', handleNewNotif);
+      socket.off('messageCommentAdded', handleNewNotif);
+      socket.off('new_chat_request', handleNewNotif);
+      socket.off('chat_request_accepted', handleNewNotif);
+      socket.off('newPostNotification', handleNewPost);
+    };
+  }, [socket, nickname, fetchUnreadNotifCount]);
 
   // Helper: compute numeric distance and distance label for a group
   const getGroupDistanceInfo = useCallback((group: any) => {
@@ -595,14 +640,35 @@ export default function CommunityIndexScreen() {
           <Text style={styles.headerTitle}>Community</Text>
           <Text style={styles.headerSub}>Discover, discuss & grow together</Text>
         </View>
-        <TouchableOpacity
-          style={styles.createBtn}
-          onPress={() => requireName(() => router.push('/community/create'))}
-          activeOpacity={0.85}
-        >
-          <Plus size={16} color="#ffffff" strokeWidth={2.5} />
-          <Text style={styles.createBtnText}>Create</Text>
-        </TouchableOpacity>
+        <View style={styles.headerRightActions}>
+          <TouchableOpacity
+            style={styles.notificationBtn}
+            onPress={() => {
+              setUnreadNotifCount(0);
+              router.push('/notifications');
+            }}
+            activeOpacity={0.8}
+            accessibilityLabel="Notifications"
+          >
+            <Bell size={21} color="#0f172a" strokeWidth={2} />
+            {unreadNotifCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.createBtn}
+            onPress={() => requireName(() => router.push('/community/create'))}
+            activeOpacity={0.85}
+          >
+            <Plus size={16} color="#ffffff" strokeWidth={2.5} />
+            <Text style={styles.createBtnText}>Create</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ─── Search Bar ─── */}
@@ -853,6 +919,46 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 28, fontWeight: '900', color: '#000000', letterSpacing: -0.6 },
   headerSub: { fontSize: 13, color: '#94a3b8', fontWeight: '500', marginTop: 2 },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  notificationBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  notifBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#ef4444',
+    minWidth: 17,
+    height: 17,
+    borderRadius: 8.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
+  notifBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',

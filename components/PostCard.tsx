@@ -1,5 +1,5 @@
 import React, { useState, memo } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, Platform, UIManager, Modal, Image } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, Alert, Platform, UIManager, Modal, Image, Linking } from 'react-native';
 import { MessageCircle, Eye, Trash2, Flag, MapPin, Pencil, Check, X, Users, ArrowUpRight, Share2 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
@@ -18,6 +18,65 @@ import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 import CommentThread from './CommentThread';
 import ChatRequestModal from './ChatRequestModal';
+
+// ─── Clickable Links Helpers ──────────────────────────────────────────────────
+const openExternalLink = (url: string) => {
+  if (!url) return;
+  const clean = url.trim().replace(/[.,;)]+$/, '');
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') {
+      window.open(clean, '_blank', 'noopener,noreferrer');
+      return;
+    }
+  }
+  Linking.openURL(clean).catch(err => {
+    console.warn('Failed to open URL:', clean, err);
+  });
+};
+
+const extractFirstUrl = (text: string): string | null => {
+  if (!text) return null;
+  const match = text.match(/https?:\/\/[^\s]+/i);
+  return match ? match[0].replace(/[.,;)]+$/, '') : null;
+};
+
+const extractDomain = (url: string) => {
+  try {
+    const match = url.match(/^https?:\/\/([^/?#]+)(?:[/?#]|$)/i);
+    return match ? match[1].replace(/^www\./i, '') : 'source';
+  } catch {
+    return 'source';
+  }
+};
+
+const LinkedText = ({ text, style, onNonLinkPress }: { text: string; style?: any; onNonLinkPress?: () => void }) => {
+  if (!text) return null;
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  const parts = text.split(urlRegex);
+
+  return (
+    <Text style={style}>
+      {parts.map((part, i) => {
+        if (/^https?:\/\//i.test(part)) {
+          return (
+            <Text
+              key={i}
+              style={{ color: '#2563eb', textDecorationLine: 'underline', fontWeight: '600' }}
+              onPress={() => openExternalLink(part)}
+            >
+              {part}
+            </Text>
+          );
+        }
+        return (
+          <Text key={i} onPress={onNonLinkPress}>
+            {part}
+          </Text>
+        );
+      })}
+    </Text>
+  );
+};
 
 type PostCardProps = {
   post: any;
@@ -285,12 +344,32 @@ export default function PostCard({ post, onDelete, expanded: propExpanded, onTog
       ) : (
         <View>
           {localContent ? (
-            <TouchableOpacity activeOpacity={0.8} onPress={handleExpand}>
-              <Text style={styles.content}>{localContent}</Text>
+            <View style={{ marginBottom: 6 }}>
+              <LinkedText
+                text={localContent}
+                style={styles.content}
+                onNonLinkPress={handleExpand}
+              />
+              {(() => {
+                const detectedUrl = extractFirstUrl(localContent);
+                if (!detectedUrl) return null;
+                return (
+                  <TouchableOpacity
+                    style={styles.sourceUrlPill}
+                    onPress={() => openExternalLink(detectedUrl)}
+                    activeOpacity={0.7}
+                  >
+                    <ArrowUpRight size={13} color="#2563eb" />
+                    <Text style={styles.sourceUrlText} numberOfLines={1}>
+                      Open Source ({extractDomain(detectedUrl)})
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })()}
               {localEditedAt && (
                 <Text style={styles.editedTag}>(edited)</Text>
               )}
-            </TouchableOpacity>
+            </View>
           ) : null}
 
           {post.image ? (
@@ -583,4 +662,22 @@ const styles = StyleSheet.create({
   profileModalMsgBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0f172a', paddingHorizontal: 22, paddingVertical: 13, borderRadius: 24, marginTop: 10, width: '100%', justifyContent: 'center' },
   profileModalMsgBtnText: { fontSize: 15, fontWeight: '800', color: '#fff' },
   profileModalCloseBtn: { marginTop: 10, paddingVertical: 10 },
+  sourceUrlPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginTop: 6,
+  },
+  sourceUrlText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#1d4ed8',
+  },
 });

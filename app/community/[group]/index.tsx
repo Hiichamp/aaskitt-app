@@ -2,11 +2,11 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import {
   View, Text, StyleSheet, FlatList, TextInput, Alert, ScrollView,
   TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard,
-  Animated, Image, ActivityIndicator, Share, ActionSheetIOS, Modal
+  Animated, Image, ActivityIndicator, Share, ActionSheetIOS, Modal, Linking
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
-import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban, MoreHorizontal, MessageSquare, Eye, Users, Sparkles, MapPin, RotateCw } from 'lucide-react-native';
+import { Send, X, ChevronLeft, CornerDownLeft, ImageIcon, Share2, Shield, Trash2, Ban, MoreHorizontal, MessageSquare, Eye, Users, Sparkles, MapPin, RotateCw, Bell, ArrowUpRight, ExternalLink } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -24,6 +24,61 @@ const SafeAvatar = ({ name, size = 42 }: { name: string; size?: number }) => {
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#0f172a', justifyContent: 'center', alignItems: 'center' }}>
       <Text style={{ color: '#ffffff', fontSize: size * 0.42, fontWeight: '800' }}>{initials}</Text>
     </View>
+  );
+};
+
+// ─── Clickable Links Helpers ──────────────────────────────────────────────────
+const openExternalLink = (url: string) => {
+  if (!url) return;
+  const clean = url.trim().replace(/[.,;)]+$/, '');
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') {
+      window.open(clean, '_blank', 'noopener,noreferrer');
+      return;
+    }
+  }
+  Linking.openURL(clean).catch(err => {
+    console.warn('Failed to open URL:', clean, err);
+  });
+};
+
+const extractFirstUrl = (text: string): string | null => {
+  if (!text) return null;
+  const match = text.match(/https?:\/\/[^\s]+/i);
+  return match ? match[0].replace(/[.,;)]+$/, '') : null;
+};
+
+const extractDomain = (url: string) => {
+  try {
+    const match = url.match(/^https?:\/\/([^/?#]+)(?:[/?#]|$)/i);
+    return match ? match[1].replace(/^www\./i, '') : 'source';
+  } catch {
+    return 'source';
+  }
+};
+
+const LinkedText = ({ text, style }: { text: string; style?: any }) => {
+  if (!text) return null;
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  const parts = text.split(urlRegex);
+
+  return (
+    <Text style={style}>
+      {parts.map((part, i) => {
+        if (/^https?:\/\//i.test(part)) {
+          return (
+            <Text
+              key={i}
+              style={{ color: '#2563eb', textDecorationLine: 'underline', fontWeight: '600' }}
+              onPress={() => openExternalLink(part)}
+            >
+              {part}
+            </Text>
+          );
+        }
+        return <Text key={i}>{part}</Text>;
+      })}
+    </Text>
   );
 };
 
@@ -357,6 +412,7 @@ export default function GroupChatScreen() {
   const [groupInfo, setGroupInfo] = useState<any>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [text, setText] = useState('');
+  const [inputHeight, setInputHeight] = useState(40);
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [showJoinPromptModal, setShowJoinPromptModal] = useState(false);
@@ -377,14 +433,41 @@ export default function GroupChatScreen() {
   const [commentTexts, setCommentTexts] = useState<Record<string, string>>({});
   const [submittingComment, setSubmittingComment] = useState<Record<string, boolean>>({});
   const [replyingToComment, setReplyingToComment] = useState<Record<string, any | null>>({});
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+
+  const fetchUnreadNotifCount = useCallback(async () => {
+    if (!anonymousId) return;
+    try {
+      const res = await fetch(`${API_URL}/notifications/${anonymousId}/unread-count`);
+      const data = await res.json();
+      setUnreadNotifCount(data.count || 0);
+    } catch { /* ignore */ }
+  }, [anonymousId]);
   const [viewingProfile, setViewingProfile] = useState<{ anonymousId: string; nickname: string } | null>(null);
   const [filterTag, setFilterTag] = useState<string | null>(null);
   const [viewingImage, setViewingImage] = useState<string | null>(null);
   const [webActionItem, setWebActionItem] = useState<any>(null);
 
   const flatListRef = useRef<FlatList>(null);
+  const inputRef = useRef<TextInput>(null);
   const viewedMessages = useRef(new Set<string>());
   const hasInitialScrolled = useRef(false);
+
+  // Auto-resize effect for Web & dynamic height synchronization (WhatsApp-style)
+  useEffect(() => {
+    if (Platform.OS === 'web' && inputRef.current) {
+      try {
+        const el = (inputRef.current as any)?._node || (inputRef.current as any);
+        if (el && el.style) {
+          el.style.height = 'auto';
+          const scrollH = el.scrollHeight;
+          const clamped = Math.max(40, Math.min(130, scrollH));
+          el.style.height = `${clamped}px`;
+          setInputHeight(clamped);
+        }
+      } catch {}
+    }
+  }, [text]);
 
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 30,
@@ -499,7 +582,29 @@ export default function GroupChatScreen() {
     hasInitialScrolled.current = false;
     viewedMessages.current.clear();
     fetchAll();
-  }, [fetchAll]));
+    fetchUnreadNotifCount();
+  }, [fetchAll, fetchUnreadNotifCount]));
+
+  useEffect(() => {
+    fetchUnreadNotifCount();
+  }, [fetchUnreadNotifCount]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const handleNewNotif = () => fetchUnreadNotifCount();
+    socket.on('newNotification', handleNewNotif);
+    socket.on('commentAdded', handleNewNotif);
+    socket.on('messageCommentAdded', handleNewNotif);
+    socket.on('new_chat_request', handleNewNotif);
+    socket.on('chat_request_accepted', handleNewNotif);
+    return () => {
+      socket.off('newNotification', handleNewNotif);
+      socket.off('commentAdded', handleNewNotif);
+      socket.off('messageCommentAdded', handleNewNotif);
+      socket.off('new_chat_request', handleNewNotif);
+      socket.off('chat_request_accepted', handleNewNotif);
+    };
+  }, [socket, fetchUnreadNotifCount]);
 
   // Show rules first time
   useEffect(() => {
@@ -520,7 +625,8 @@ export default function GroupChatScreen() {
       setJoining(true);
       try {
         const storedName = (await AsyncStorage.getItem('nickname')) || nickname || 'Anonymous';
-        const res = await fetch(`${API_URL}/groups/${groupId}/join`, {
+        const targetId = groupInfo?._id ? groupInfo._id.toString() : groupId;
+        const res = await fetch(`${API_URL}/groups/${targetId}/join`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ anonymousId, nickname: storedName, expoPushToken: expoPushToken || undefined }),
@@ -627,9 +733,35 @@ export default function GroupChatScreen() {
     if (!groupInfo) return;
     const gSlug = groupInfo.slug || groupInfo._id;
     const webUrl = `https://aaskitt.com/community/${gSlug}`;
-    const message = `Join "${groupInfo.name}" community on Aaskitt!\n\nRead discussions & connect: ${webUrl}\n\nInvite Code: ${groupInfo.inviteCode}`;
+    const groupName = groupInfo.name || 'Community';
+    const message = `Join "${groupName}" on Aaskitt!\n\nDiscuss doubts, share notes, and connect with people nearby:\n${webUrl}`;
+
+    if (Platform.OS === 'web') {
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        try {
+          await navigator.share({
+            title: `${groupName} on Aaskitt`,
+            text: `Join "${groupName}" on Aaskitt!`,
+            url: webUrl,
+          });
+          return;
+        } catch { /* user cancelled or fallback */ }
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        try {
+          await navigator.clipboard.writeText(webUrl);
+          Alert.alert('Link Copied', 'Community link copied to clipboard!');
+          return;
+        } catch {}
+      }
+    }
+
     try {
-      await Share.share({ message, title: `Join ${groupInfo.name} on Aaskitt` });
+      await Share.share({
+        title: `Join ${groupName} on Aaskitt`,
+        message,
+        url: webUrl,
+      });
     } catch { /* ignore */ }
   };
 
@@ -680,6 +812,14 @@ export default function GroupChatScreen() {
             return [...prev, savedMsg];
           });
           setText('');
+          setInputHeight(40);
+          // Reset Web textarea DOM height
+          if (Platform.OS === 'web' && inputRef.current) {
+            try {
+              const el = (inputRef.current as any)?._node || (inputRef.current as any);
+              if (el && el.style) el.style.height = '40px';
+            } catch {}
+          }
           setSelectedImage(null);
           setReplyingTo(null);
           // If user posted without tag (or with different tag) while a top filter is active, reset to All
@@ -1023,7 +1163,26 @@ export default function GroupChatScreen() {
 
         {/* Message Text */}
         {item.text ? (
-          <Text style={styles.cardBodyText}>{item.text}</Text>
+          <View style={{ marginBottom: 12 }}>
+            <LinkedText text={item.text} style={styles.cardBodyText} />
+            {(() => {
+              const detectedUrl = extractFirstUrl(item.text);
+              if (!detectedUrl) return null;
+              return (
+                <TouchableOpacity
+                  style={styles.sourceUrlPill}
+                  onPress={() => openExternalLink(detectedUrl)}
+                  activeOpacity={0.7}
+                >
+                  <ExternalLink size={13} color="#2563eb" />
+                  <Text style={styles.sourceUrlText} numberOfLines={1}>
+                    Open Source ({extractDomain(detectedUrl)})
+                  </Text>
+                  <ArrowUpRight size={13} color="#2563eb" />
+                </TouchableOpacity>
+              );
+            })()}
+          </View>
         ) : null}
 
         {/* Footer Actions Row */}
@@ -1117,7 +1276,7 @@ export default function GroupChatScreen() {
                   <Text style={styles.commentTime}>{timeAgo(c.createdAt)}</Text>
                 </View>
                 {/* Comment text */}
-                <Text style={styles.commentText}>{c.text}</Text>
+                <LinkedText text={c.text} style={styles.commentText} />
                 {/* Reply button (below the comment, indented) */}
                 {!isReply && (
                   <TouchableOpacity
@@ -1296,6 +1455,24 @@ export default function GroupChatScreen() {
           <TouchableOpacity onPress={handleShare} style={styles.headerActionBtn}>
             <Share2 size={16} color="#64748b" />
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => {
+              setUnreadNotifCount(0);
+              router.push('/notifications');
+            }}
+            style={[styles.headerActionBtn, { position: 'relative' }]}
+            activeOpacity={0.8}
+            accessibilityLabel="Notifications"
+          >
+            <Bell size={16} color="#64748b" />
+            {unreadNotifCount > 0 && (
+              <View style={styles.groupNotifBadge}>
+                <Text style={styles.groupNotifBadgeText}>
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
           {isMod && (
             <TouchableOpacity onPress={handleDeleteGroup} style={[styles.headerActionBtn, { backgroundColor: '#fef2f2' }]}>
               <Trash2 size={16} color="#ef4444" />
@@ -1431,32 +1608,89 @@ export default function GroupChatScreen() {
             {/* Main Row: Left White Card + Right Send Button */}
             <View style={styles.composeRowLayout}>
               {/* White Card Box */}
-              <View style={styles.composerWhiteCard}>
+              <View style={[styles.composerWhiteCard, { minHeight: Math.max(44, inputHeight + 8) }]}>
                 {/* Top Input & Close/Photo Button Row */}
                 <View style={styles.composerInputRowTop}>
                   <TextInput
+                    ref={inputRef}
                     style={[
                       styles.composerCardInput,
-                      Platform.OS === 'web' && ({ outlineStyle: 'none', outline: 'none' } as any),
+                      Platform.OS === 'web' ? {
+                        minHeight: 40,
+                        maxHeight: 130,
+                        height: inputHeight,
+                        overflowY: inputHeight >= 130 ? 'auto' : 'hidden',
+                      } : {
+                        minHeight: 40,
+                        maxHeight: 130,
+                        height: Math.max(40, Math.min(130, inputHeight)),
+                      },
+                      Platform.OS === 'web' && ({
+                        outlineStyle: 'none',
+                        outline: 'none',
+                        resize: 'none',
+                        fieldSizing: 'content',
+                      } as any),
                     ]}
-                    placeholder="Type a message"
+                    placeholder="Type a message..."
                     placeholderTextColor="#94a3b8"
                     value={text}
-                    onChangeText={setText}
+                    onChangeText={(val) => {
+                      setText(val);
+                      if (!val || val.trim() === '') {
+                        setInputHeight(40);
+                      } else {
+                        const lines = (val.match(/\n/g) || []).length + 1;
+                        const estimated = Math.max(40, Math.min(130, 20 + lines * 21));
+                        if (estimated > inputHeight) {
+                          setInputHeight(estimated);
+                        }
+                      }
+                    }}
+                    onContentSizeChange={(e) => {
+                      const h = e.nativeEvent?.contentSize?.height;
+                      if (h && typeof h === 'number' && h > 0) {
+                        setInputHeight(Math.max(40, Math.min(130, Math.round(h))));
+                      }
+                    }}
+                    onKeyPress={(e: any) => {
+                      if (Platform.OS === 'web' && e.nativeEvent) {
+                        if (e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey) {
+                          e.preventDefault?.();
+                          handleSend();
+                        }
+                      }
+                    }}
                     onFocus={() => {
                       requireNickname(() => {});
                     }}
                     multiline
+                    scrollEnabled={true}
+                    textAlignVertical={inputHeight > 46 ? 'top' : 'center'}
                   />
                   
-                  {/* Photo & Clear Action Buttons in Top Right */}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TouchableOpacity onPress={pickImage} style={styles.composerIconCircleBtn} hitSlop={6}>
-                      <ImageIcon size={16} color={selectedImage ? "#2563eb" : "#94a3b8"} />
+                  {/* Photo & Clear Action Buttons in Right side */}
+                  <View style={styles.composerActionsRow}>
+                    <TouchableOpacity onPress={pickImage} style={styles.composerIconCircleBtn} hitSlop={6} activeOpacity={0.7}>
+                      <ImageIcon size={18} color={selectedImage ? "#2563eb" : "#64748b"} />
                     </TouchableOpacity>
                     {text.length > 0 && (
-                      <TouchableOpacity onPress={() => setText('')} style={styles.composerIconCircleBtn}>
-                        <X size={16} color="#94a3b8" />
+                      <TouchableOpacity
+                        onPress={() => {
+                          setText('');
+                          setInputHeight(40);
+                          if (Platform.OS === 'web' && inputRef.current) {
+                            try {
+                              const el = (inputRef.current as any)?._node || (inputRef.current as any);
+                              if (el && el.style) el.style.height = '40px';
+                            } catch {}
+                          }
+                        }}
+                        style={styles.composerIconCircleBtn}
+                        hitSlop={6}
+                        activeOpacity={0.7}
+                      >
+                        <X size={16} color="#64748b" />
                       </TouchableOpacity>
                     )}
                   </View>
@@ -1548,7 +1782,11 @@ export default function GroupChatScreen() {
                 onPress={handleSend}
                 disabled={(!text.trim() && !selectedImage) || sending}
               >
-                {sending ? <ActivityIndicator size="small" color="#fff" /> : <Send size={18} color="#fff" />}
+                {sending ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Send size={18} color={(!text.trim() && !selectedImage) ? "#94a3b8" : "#fff"} />
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -1897,6 +2135,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#f1f5f9', justifyContent: 'center', alignItems: 'center',
   },
   headerActionText: { fontSize: 12, fontWeight: '700', color: '#64748b' },
+  groupNotifBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    backgroundColor: '#ef4444',
+    minWidth: 15,
+    height: 15,
+    borderRadius: 7.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 2,
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+  },
+  groupNotifBadgeText: {
+    color: '#ffffff',
+    fontSize: 8.5,
+    fontWeight: '800',
+  },
 
   // Rules popup
   rulesOverlay: {
@@ -2111,7 +2368,25 @@ const styles = StyleSheet.create({
     fontSize: 14.5,
     lineHeight: 22,
     color: '#1e293b',
-    marginBottom: 14,
+    marginBottom: 6,
+  },
+  sourceUrlPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginTop: 6,
+  },
+  sourceUrlText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#1d4ed8',
   },
   cardFooterRow: {
     flexDirection: 'row',
@@ -2458,48 +2733,59 @@ const styles = StyleSheet.create({
   composeRowLayout: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 12,
+    gap: 8,
   },
   composerWhiteCard: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     borderRadius: 24,
-    padding: 12,
-    paddingHorizontal: 16,
-    borderWidth: 1.5,
-    borderColor: '#cbd5e1',
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 1,
+    justifyContent: 'center',
   },
   composerInputRowTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    minHeight: 40,
   },
   composerCardInput: {
     flex: 1,
-    fontSize: 16,
+    fontSize: 15.5,
     lineHeight: 22,
     color: '#0f172a',
-    minHeight: 52,
-    maxHeight: 160,
-    textAlignVertical: 'top',
-    paddingTop: 4,
-    paddingBottom: 4,
-    fontWeight: '500',
+    paddingTop: Platform.OS === 'ios' ? 9 : 8,
+    paddingBottom: Platform.OS === 'ios' ? 9 : 8,
+    paddingLeft: 4,
+    paddingRight: 6,
+    fontWeight: '400',
     ...(Platform.OS === 'web' ? {
       outlineWidth: 0,
       outlineColor: 'transparent',
       outlineStyle: 'none' as any,
+      resize: 'none' as any,
     } : {}),
+  },
+  composerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingBottom: 4,
   },
   composerIconCircleBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#e2e8f0',
+    backgroundColor: '#f1f5f9',
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 6,
   },
   composerCardTagRow: {
     marginTop: 6,
@@ -2526,21 +2812,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sendCircleBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: '#0f172a',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 2,
+    marginBottom: 1,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.28,
+    shadowRadius: 5,
+    elevation: 3,
   },
   sendCircleBtnDisabled: {
-    backgroundColor: '#cbd5e1',
+    backgroundColor: '#e2e8f0',
     shadowOpacity: 0,
     elevation: 0,
   },

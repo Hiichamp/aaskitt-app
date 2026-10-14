@@ -170,8 +170,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setCommunityUnreadCount(prev => prev + 1);
     };
     socket.on('communityNewMsg', handleCommunityNewMsg);
+    socket.on('newCommunityMessage', handleCommunityNewMsg);
     return () => {
       socket.off('communityNewMsg', handleCommunityNewMsg);
+      socket.off('newCommunityMessage', handleCommunityNewMsg);
     };
   }, [socket]);
 

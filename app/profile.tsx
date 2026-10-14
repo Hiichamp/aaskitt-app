@@ -70,6 +70,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { api } from '../services/api';
 import PostCard from '../components/PostCard';
 import BottomNavBar from '../components/BottomNavBar';
+import SEOHead from '../components/SEOHead';
 
 const CATEGORIES = ['Education', 'Business', 'Fashion', 'Personal Care', 'Electronics', 'Grocery', 'Home', 'Beauty'];
 
@@ -575,14 +576,20 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.7}>
-          <ChevronLeft size={24} color="#0f172a" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>My Profile</Text>
-        <View style={{ width: 40 }} />
-      </View>
+      <SEOHead
+        title="My Profile"
+        description="View and manage your Aaskitt profile, nickname, posts, and seller studio listings."
+        canonicalPath="/profile"
+      />
+      <View style={styles.webWrapper}>
+        {/* Top Header */}
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.7}>
+            <ChevronLeft size={24} color="#0f172a" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>My Profile</Text>
+          <View style={{ width: 40 }} />
+        </View>
 
       <FlatList
         data={activeSection === 'posts' ? posts : []}
@@ -864,6 +871,7 @@ export default function ProfileScreen() {
           ) : null
         }
       />
+    </View>
 
       {/* Seller Registration / Edit Shop Details Modal */}
       <Modal visible={showSellerRegister} animationType="fade" transparent onRequestClose={() => setShowSellerRegister(false)}>
@@ -1195,10 +1203,32 @@ export default function ProfileScreen() {
   );
 }
 
+const WEB_PROFILE_MAX_WIDTH = 720;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#ffffff',
+    ...(Platform.OS === 'web' ? {
+      alignItems: 'center' as const,
+      backgroundColor: '#f1f5f9',
+    } : {}),
+  },
+  webWrapper: {
+    flex: 1,
+    width: '100%',
+    maxWidth: WEB_PROFILE_MAX_WIDTH,
+    backgroundColor: '#ffffff',
+    ...(Platform.OS === 'web' ? {
+      alignSelf: 'center' as const,
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: '#e2e8f0',
+      shadowColor: '#0f172a',
+      shadowOffset: { width: 0, height: 0 },
+      shadowOpacity: 0.05,
+      shadowRadius: 16,
+    } : {}),
   },
   header: {
     flexDirection: 'row',
@@ -1209,6 +1239,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
+    width: '100%',
   },
   backBtn: {
     width: 40,
@@ -1226,6 +1257,7 @@ const styles = StyleSheet.create({
 
   listContent: {
     paddingBottom: 130,
+    width: '100%',
   },
   profileHeader: {
     alignItems: 'center',
